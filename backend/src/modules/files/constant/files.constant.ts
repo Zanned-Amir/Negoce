@@ -1,0 +1,10 @@
+const S3_CLIENT = 's3-client';
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILES_COUNT = 10;
+const S3_PRESIGNED_URL_EXPIRATION = 900; // 15 minutes in seconds
+export {
+  S3_CLIENT,
+  MAX_FILE_SIZE,
+  MAX_FILES_COUNT,
+  S3_PRESIGNED_URL_EXPIRATION,
+};

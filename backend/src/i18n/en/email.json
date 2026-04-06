@@ -1,0 +1,148 @@
+{
+  "subjects": {
+    "welcome": "Welcome to Taleb.tn",
+    "verification": "Verify Your Email Address",
+    "verification_otp": "Your Email Verification Code",
+    "password_reset": "Reset Your Password",
+    "password_reset_otp": "Your Password Reset Code",
+    "password_changed": "Your Password Has Been Changed",
+    "admin_password_changed": "Your Password Was Updated By Administration",
+    "change_email": "Confirm Your Email Change",
+    "email_changed": "Your Email Address Has Been Changed",
+    "m2fa_otp": "Your Two-Factor Authentication Code",
+    "user_created": "Your Account Has Been Created",
+    "telegram_otp": "Your Telegram Verification Code"
+  },
+  "welcome": {
+    "title": "Welcome to Taleb.tn",
+    "greeting": "Hello {username}!",
+    "message": "Thank you for joining our community. We're excited to help you find the perfect study partner.",
+    "cta": "Get Started",
+    "footer": "If you have any questions, please contact us at support@taleb.tn"
+  },
+  "verification": {
+    "title": "Verify Your Email",
+    "greeting": "Hello {username}!",
+    "message": "Please verify your email address by clicking the link below:",
+    "cta": "Verify Email",
+    "expiry": "This link expires in 24 hours.",
+    "footer": "If you didn't request this, please ignore this email."
+  },
+  "password_reset": {
+    "title": "Reset Your Password",
+    "greeting": "Hello {username}!",
+    "message": "We received a request to reset your password. Click the link below to create a new password:",
+    "cta": "Reset Password",
+    "expiry": "This link expires in 1 hour.",
+    "footer": "If you didn't request this, please ignore this email and your password will remain unchanged."
+  },
+  "password_changed": {
+    "title": "Password Changed",
+    "greeting": "Hello {username}!",
+    "message": "Your password has been successfully changed.",
+    "note": "If you didn't make this change, please reset your password immediately.",
+    "cta": "Manage Account",
+    "footer": "For security, never share your password with anyone."
+  },
+  "admin_password_changed": {
+    "title": "Password Updated by Administration",
+    "greeting": "Hello {username}!",
+    "message": "An administrator has updated your account password.",
+    "email_label": "Email Address",
+    "password_label": "Temporary Password",
+    "important": "Important",
+    "security_warning": "This password was set by administration. Please log in and change it if required by your account policy.",
+    "admin_notice": "Your password has been updated by an administrator. If you were not expecting this change, contact support immediately.",
+    "first_login_instruction": "You can now log in with the credentials provided above.",
+    "login_button": "Log In to Your Account",
+    "need_help": "If you need any assistance or have any questions, our support team is here to help you."
+  },
+  "verification_otp": {
+    "title": "Verify Your Email",
+    "greeting": "Hello {username}!",
+    "message": "Please use the code below to verify your email address:",
+    "important": "Important",
+    "warning": "Do not share this code with anyone. We will never ask for this code.",
+    "expiry": "Code expires in",
+    "questions": "If you didn't request this verification, please ignore this email."
+  },
+  "password_reset_otp": {
+    "title": "Reset Your Password",
+    "greeting": "Hello {username}!",
+    "message": "We received a request to reset your password. Use the code below to create a new password:",
+    "important": "Important",
+    "warning": "Do not share this code with anyone. We will never ask for this code.",
+    "expiry": "Code expires in",
+    "questions": "If you didn't request this, please ignore this email and your password will remain unchanged."
+  },
+  "change_email": {
+    "title": "Confirm Your Email Change",
+    "greeting": "Hello",
+    "message": "You have requested to change your email address. Please confirm this action by clicking the link below.",
+    "new_email": "New Email Address",
+    "confirmation_required": "Click the button below to confirm your new email address:",
+    "confirm_button": "Confirm Email Change",
+    "warning": "Important",
+    "link_expiration": "This confirmation link expires in 24 hours.",
+    "no_action_required": "If you didn't request this change, please ignore this email and your email address will remain unchanged."
+  },
+  "email_changed": {
+    "title": "Email Successfully Changed",
+    "greeting": "Hello",
+    "success_message": "Success! Your email address has been successfully changed.",
+    "confirmation_complete": "Your email change request has been completed and verified.",
+    "details": "Change Details",
+    "previous_email": "Previous Email",
+    "new_email": "New Email Address",
+    "date": "Changed On",
+    "security_note": "Security Note: ",
+    "security_message": "If you did not make this change, please contact our support team immediately.",
+    "view_account": "View Account Settings",
+    "questions_contact": "If you have any questions, please contact our",
+    "support": "support team"
+  },
+  "m2fa_otp": {
+    "title": "Your Two-Factor Authentication Code",
+    "greeting": "Hello",
+    "message": "You have requested a two-factor authentication code. Use the code below to verify your identity:",
+    "expires_in": "Expires in",
+    "minutes": "minutes",
+    "do_not_share": "Do Not Share This Code",
+    "warning_message": "This code is for your account security. Never share it with anyone, and we will never ask for this code.",
+    "alternative_method": "If you did not request this code, you can safely ignore this email.",
+    "security_alert": "Security Alert",
+    "security_message": "If this login attempt was not made by you, please change your password immediately.",
+    "questions_contact": "If you have any questions, please contact our",
+    "support": "support team"
+  },
+  "telegram_otp": {
+    "title": "Your Telegram Verification Code",
+    "greeting": "Hello",
+    "message": "Use this one-time code to confirm your Telegram verification request.",
+    "expires_in": "Expires in",
+    "minutes": "minutes",
+    "ignore": "If you did not request this code, you can safely ignore this message."
+  },
+  "user_created": {
+    "title": "Your Account Has Been Created",
+    "greeting": "Hello {username}!",
+    "message": "Your user account has been successfully created. Please find your login credentials below.",
+    "email_label": "Email Address",
+    "password_label": "Temporary Password",
+    "important": "Important",
+    "security_warning": "This is a temporary password. For your security, we strongly recommend changing your password immediately after your first login.",
+    "first_login_instruction": "You can now log in to your account using the credentials provided above.",
+    "login_button": "Log In to Your Account",
+    "need_help": "If you need any assistance or have any questions, our support team is here to help you."
+  },
+  "footer": {
+    "regards": "Best regards,",
+    "team": "The {appName} Team"
+  },
+  "common": {
+    "unsubscribe": "Unsubscribe from emails",
+    "copyright": "{appName}. All rights reserved."
+  },
+  "footer_text": "This is an automated message, please do not reply to this email.",
+  "all_rights_reserved": "All rights reserved."
+}

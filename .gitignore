@@ -1,0 +1,45 @@
+.DS_Store
+.env
+/node_modules/
+
+/frontend/node_modules/
+/frontend/build/
+
+
+
+
+# React Router
+/.react-router/
+/build/
+
+# Environment variables
+.env.local
+.env.*.local
+
+# Dependencies
+dist/
+
+# Build outputs
+*.tsbuildinfo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+Thumbs.db
+.env.production.local
+.env.test.local
+node_modules/
+.react-router/
+

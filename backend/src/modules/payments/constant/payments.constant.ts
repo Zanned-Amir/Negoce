@@ -1,0 +1,2 @@
+export const FLOUCI_CONFIG = 'FLOUCI_CONFIG';
+export const STRIPE_CLIENT = 'STRIPE_CLIENT';

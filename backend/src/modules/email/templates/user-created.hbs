@@ -1,0 +1,116 @@
+<html lang='{{lang}}'>
+  <head>
+    <meta charset='UTF-8' />
+    <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+    <title>{{t 'email.user_created.title'}}</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        line-height: 1.6;
+        color: #333;
+      }
+      .container {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .header {
+        background-color: #28a745;
+        color: white;
+        padding: 20px;
+        text-align: center;
+      }
+      .content {
+        padding: 20px;
+        border: 1px solid #ddd;
+      }
+      .button {
+        background-color: #28a745;
+        color: white;
+        padding: 12px 30px;
+        text-decoration: none;
+        border-radius: 5px;
+        display: inline-block;
+        margin: 20px 0;
+      }
+      .credentials-box {
+        background-color: #f9f9f9;
+        border: 1px solid #ddd;
+        padding: 15px;
+        border-radius: 5px;
+        margin: 20px 0;
+        font-family: 'Courier New', monospace;
+      }
+      .credentials-box p {
+        margin: 10px 0;
+      }
+      .label {
+        font-weight: bold;
+        color: #333;
+      }
+      .value {
+        background-color: #e8f5e9;
+        padding: 8px 12px;
+        border-radius: 3px;
+        word-break: break-all;
+      }
+      .warning {
+        background-color: #fff3cd;
+        color: #856404;
+        padding: 12px;
+        border-radius: 5px;
+        margin: 20px 0;
+        border-left: 4px solid #ffc107;
+      }
+      .footer {
+        text-align: center;
+        padding: 20px;
+        font-size: 12px;
+        color: #666;
+        border-top: 1px solid #ddd;
+      }
+    </style>
+  </head>
+  <body>
+    <div class='container'>
+      <div class='header'>
+        <h1>{{t 'email.user_created.title'}}</h1>
+      </div>
+      <div class='content'>
+        <p>{{t 'email.user_created.greeting' username=username}}</p>
+
+        <p>{{t 'email.user_created.message'}}</p>
+
+        <div class='credentials-box'>
+          <p><span class='label'>{{t
+                'email.user_created.email_label'
+              }}:</span></p>
+          <p class='value'>{{email}}</p>
+
+          <p style='margin-top: 15px;'><span class='label'>{{t
+                'email.user_created.password_label'
+              }}:</span></p>
+          <p class='value'>{{temporaryPassword}}</p>
+        </div>
+
+        <div class='warning'>
+          <strong>{{t 'email.user_created.important'}}:</strong>
+          <p>{{t 'email.user_created.security_warning'}}</p>
+        </div>
+
+        <p>{{t 'email.user_created.first_login_instruction'}}</p>
+
+        <a href='{{loginLink}}' class='button'>{{t
+            'email.user_created.login_button'
+          }}</a>
+
+        <p style='margin-top: 20px;'>{{t 'email.user_created.need_help'}}</p>
+      </div>
+      <div class='footer'>
+        <p>{{t 'email.footer.regards'}}</p>
+        <p>{{t 'email.footer.team' appName=appName}}</p>
+        <p style='margin-top: 20px;'>{{t 'email.footer_text'}}</p>
+      </div>
+    </div>
+  </body>
+</html>
