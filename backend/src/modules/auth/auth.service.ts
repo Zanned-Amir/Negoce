@@ -625,6 +625,12 @@ export class AuthService {
 
       await queryRunner.manager.save(createdRefreshToken);
 
+      await queryRunner.manager.update(
+        User,
+        { id: user.id },
+        { last_login_at: new Date() },
+      );
+
       // Set cookies
       const cookieOptions = this.getCookieOptions();
 
@@ -735,6 +741,12 @@ export class AuthService {
         expires_at: refresh_token_expires_at,
         session_id: savedSession.id,
       });
+
+      await queryRunner.manager.update(
+        User,
+        { id: user.id },
+        { last_login_at: new Date() },
+      );
 
       await queryRunner.manager.save(createdRefreshToken);
 
@@ -1153,12 +1165,12 @@ export class AuthService {
       period: TOTP_PERIOD,
     });
 
-    const isValid = totp.validate({
+    const delta = totp.validate({
       token: otp_code,
       window: TOTP_WINDOW,
     });
 
-    if (!isValid) {
+    if (delta === null) {
       throw new BadRequestException('Invalid or expired OTP code');
     }
 
@@ -1167,11 +1179,21 @@ export class AuthService {
     await queryRunner.startTransaction();
 
     try {
-      if (!user) {
+      const userWithPassword = await queryRunner.manager
+        .getRepository(User)
+        .createQueryBuilder('user')
+        .where('user.id = :user_id', { user_id: user.id })
+        .addSelect('user.password')
+        .getOne();
+
+      if (!userWithPassword) {
         throw new NotFoundException('User not found');
       }
 
-      const isSamePassword = await bcrypt.compare(new_password, user.password);
+      const isSamePassword = await bcrypt.compare(
+        new_password,
+        userWithPassword.password,
+      );
 
       if (isSamePassword) {
         throw new BadRequestException(
@@ -1605,11 +1627,11 @@ export class AuthService {
       period: TOTP_PERIOD,
     });
 
-    const isValid = totp.validate({
+    const delta = totp.validate({
       token: otp_code,
       window: TOTP_WINDOW,
     });
-    if (!isValid) {
+    if (delta === null) {
       throw new BadRequestException('Invalid or expired OTP code');
     }
 
@@ -2197,7 +2219,6 @@ export class AuthService {
     }
   }
 
- 
   private checkPermissions(
     user: User,
     requiredPermissions: PermissionRequirement[],

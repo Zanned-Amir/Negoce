@@ -184,6 +184,13 @@ export class UsersService {
 
   async createUsersBulk(dto: CreateUserBulkDto) {}
 
+  async findRoles() {
+    return await this.roleRepository.find({
+      order: { name: 'ASC' },
+      select: ['id', 'name', 'permissions'],
+    });
+  }
+
   async register(dto: RegisterDto, queryRunner: QueryRunner) {
     const existingUser = await this.userRepository.findOne({
       where: { email: dto.email },
@@ -729,5 +736,20 @@ export class UsersService {
     }
 
     return user;
+  }
+
+  async deleteUser(id: number, current_user_id: number) {
+    if (id === current_user_id) {
+      throw new BadRequestException('You cannot delete your own account');
+    }
+    const user = await this.userRepository.findOne({
+      where: { id: id },
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User with ID ${id} not found`);
+    }
+
+    await this.userRepository.remove(user);
   }
 }

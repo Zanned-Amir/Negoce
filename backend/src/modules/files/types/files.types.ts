@@ -20,6 +20,7 @@ export type FileEntityName =
   (typeof FileEntityName)[keyof typeof FileEntityName];
 
 export const ENTITES_TYPES = {
+  APP_CONFIG: 'app_config',
   USER: 'user',
   PRODUCT: 'product',
   CATEGORY: 'category',

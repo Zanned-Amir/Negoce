@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  ValidationPipe,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { Paginate } from 'nestjs-paginate';
@@ -18,14 +19,32 @@ import { SuspendUserDto } from './dto/suspend.dto';
 import { Permissions } from 'src/common/decorator/permissions.decorator';
 import { ACTION, RESSOURCE } from '../auth/types/auth.types';
 import { ResetUserPasswordDto } from './dto/reset-user-password.dto';
+import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+import { User } from './entities/user.entity';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Permissions([{ resource: RESSOURCE.users, actions: [ACTION.read] }])
   @Get()
-  async findUsers(@Paginate() query, @Query() dto: OptionUserAdminDto) {
+  async findUsers(
+    @Paginate() query,
+    @Query(
+      new ValidationPipe({
+        transform: true,
+        whitelist: false,
+        forbidNonWhitelisted: false,
+      }),
+    )
+    dto: OptionUserAdminDto,
+  ) {
     return await this.usersService.findUsers(query, dto);
+  }
+
+  @Permissions([{ resource: RESSOURCE.users, actions: [ACTION.read] }])
+  @Get('roles')
+  async findRoles() {
+    return await this.usersService.findRoles();
   }
 
   @Permissions([{ resource: RESSOURCE.users, actions: [ACTION.create] }])
@@ -92,5 +111,14 @@ export class UsersController {
     @Body() resetUserPasswordDto: ResetUserPasswordDto,
   ) {
     return await this.usersService.resetUserPassword(id, resetUserPasswordDto);
+  }
+
+  @Permissions([{ resource: RESSOURCE.users, actions: [ACTION.delete] }])
+  @Delete(':id')
+  async deleteUser(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: User,
+  ) {
+    return await this.usersService.deleteUser(id, user.id);
   }
 }

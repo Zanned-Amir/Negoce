@@ -9,6 +9,9 @@ export const RESSOURCE = {
   me: 'me',
   m2fa: 'm2fa',
   auth_settings: 'auth_settings',
+  invoice: 'invoice',
+  customer: 'customer',
+  product: 'product',
 } as const;
 
 export type Resource = (typeof RESSOURCE)[keyof typeof RESSOURCE];
@@ -114,6 +117,7 @@ export const Token_EXPIRATION = {
 export const ROLE = {
   admin: 'admin',
   user: 'user',
+  super_admin: 'super_admin',
 } as const;
 
 export type RoleType = (typeof ROLE)[keyof typeof ROLE];

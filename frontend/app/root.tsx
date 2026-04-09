@@ -17,14 +17,25 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(() => {
+  try {
+    localStorage.setItem("theme-mode", "light");
+    document.documentElement.classList.remove("dark");
+    document.documentElement.style.colorScheme = "light";
+  } catch (_) {}
+})();`,
+          }}
+        />
         <Meta />
         <Links />
       </head>
-      <body>
+      <body style={{ backgroundColor: "#ffffff", color: "#0f172a" }}>
         <Providers>{children}</Providers>
         <ScrollRestoration />
         <Scripts />

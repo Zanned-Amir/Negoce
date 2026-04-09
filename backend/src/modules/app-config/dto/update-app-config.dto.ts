@@ -1,5 +1,4 @@
 import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
-import { CURRENCY } from 'src/modules/payments/types/payments.types';
 
 export class UpdateAppConfigDto {
   @IsOptional()
@@ -7,8 +6,20 @@ export class UpdateAppConfigDto {
   app_name: string;
 
   @IsOptional()
-  @IsIn(Object.values(CURRENCY))
-  currency?: string;
+  @IsString()
+  tva_number?: string;
+
+  @IsOptional()
+  @IsString()
+  email?: string;
+
+  @IsOptional()
+  @IsString()
+  phone_number?: string;
+
+  @IsOptional()
+  @IsString()
+  adresse?: string;
 
   @IsOptional()
   @IsBoolean()

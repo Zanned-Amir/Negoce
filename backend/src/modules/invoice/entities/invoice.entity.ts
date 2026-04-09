@@ -1,0 +1,93 @@
+import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import { INVOICE_STATUS, type InvoiceStatusType } from '../types/invoice.types';
+import { NumericSoftDeleteEntity } from 'src/database/base.entity';
+import { InvoiceItem } from './invoice-item.entity';
+import { Customer } from 'src/modules/customers/entities/customers.entity';
+
+@Entity('invoices')
+export class Invoice extends NumericSoftDeleteEntity {
+  @Column({ name: 'bl_number', unique: true })
+  bl_number: string;
+
+  @Column({ name: 'date', type: 'date' })
+  date: Date;
+
+  @Column({ name: 'commercial', nullable: true })
+  commercial: string;
+
+  @Column({ name: 'commercial_code', nullable: true })
+  commercial_code: string;
+
+  @Column({ name: 'sous_societe', nullable: true })
+  sous_societe: string;
+
+  @Column({
+    name: 'total_ht',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 0,
+  })
+  total_ht: number;
+
+  @Column({
+    name: 'total_tva',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 0,
+  })
+  total_tva: number;
+
+  @Column({
+    name: 'total_ttc',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 0,
+  })
+  total_ttc: number;
+
+  @Column({
+    name: 'timbre_fiscal',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 1,
+  })
+  timbre_fiscal: number;
+
+  @Column({
+    name: 'net_a_payer',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 0,
+  })
+  net_a_payer: number;
+
+  @Column({
+    name: 'status',
+    type: 'enum',
+    enum: INVOICE_STATUS,
+    default: INVOICE_STATUS.PENDING,
+  })
+  status: InvoiceStatusType;
+
+  @Column({ name: 'customer_id', type: 'bigint', nullable: true })
+  customer_id: number;
+
+  @ManyToOne(() => Customer, (customer) => customer.invoices, {
+    eager: false,
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'customer_id' })
+  customer: Customer;
+
+  @OneToMany(() => InvoiceItem, (item) => item.invoice, {
+    cascade: true,
+    eager: true,
+  })
+  items: InvoiceItem[];
+}

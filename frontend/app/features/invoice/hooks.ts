@@ -1,0 +1,123 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import {
+  createInvoice,
+  fetchInvoiceById,
+  removeInvoice,
+  updateInvoice,
+  updateInvoiceStatus,
+} from "./api";
+import { queryClient } from "@/lib/queryClient";
+import { QUERY_KEYS } from "@/lib/queryKeys";
+import { errorHandler } from "@/lib/utils/ErrorHandler";
+import type {
+  CreateInvoicePayload,
+  InvoiceStatus,
+  UpdateInvoicePayload,
+} from "./types";
+
+export function useInvoiceDetails(id?: number) {
+  return useQuery({
+    queryKey: QUERY_KEYS.invoice.detail(id ?? 0),
+    queryFn: () => fetchInvoiceById(id as number),
+    enabled: Number.isFinite(id),
+  });
+}
+
+export function useCreateInvoice() {
+  return useMutation({
+    mutationFn: (payload: CreateInvoicePayload) => createInvoice(payload),
+    onSuccess(data) {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.all() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.list() });
+      toast.success("Invoice saved", {
+        description: `BL ${data.bl_number} has been saved successfully.`,
+      });
+    },
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "Failed to save invoice.",
+        text1: "Invoice Save Failed",
+        service: "Create Invoice",
+      });
+    },
+  });
+}
+
+export function useDeleteInvoice() {
+  return useMutation({
+    mutationFn: (id: number) => removeInvoice(id),
+    onSuccess() {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.all() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.list() });
+      toast.success("Invoice deleted", {
+        description: "The invoice has been removed.",
+      });
+    },
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "Failed to delete invoice.",
+        text1: "Delete Failed",
+        service: "Delete Invoice",
+      });
+    },
+  });
+}
+
+export function useUpdateInvoiceStatus() {
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: InvoiceStatus }) =>
+      updateInvoiceStatus({ id, status }),
+    onSuccess(data) {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.all() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.list() });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.invoice.detail(data.id),
+      });
+      toast.success("Status updated", {
+        description: `Invoice BL ${data.bl_number} is now ${data.status}.`,
+      });
+    },
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "Failed to update invoice status.",
+        text1: "Status Update Failed",
+        service: "Update Invoice Status",
+      });
+    },
+  });
+}
+
+export function useUpdateInvoice() {
+  return useMutation({
+    mutationFn: ({
+      id,
+      payload,
+    }: {
+      id: number;
+      payload: UpdateInvoicePayload;
+    }) => updateInvoice({ id, payload }),
+    onSuccess(data) {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.all() });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.list() });
+      queryClient.invalidateQueries({
+        queryKey: QUERY_KEYS.invoice.detail(data.id),
+      });
+      toast.success("Invoice updated", {
+        description: `Invoice BL ${data.bl_number} updated successfully.`,
+      });
+    },
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "Failed to update invoice details.",
+        text1: "Invoice Update Failed",
+        service: "Update Invoice",
+      });
+    },
+  });
+}

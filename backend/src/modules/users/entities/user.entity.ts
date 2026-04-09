@@ -18,8 +18,6 @@ import { M2FA } from 'src/modules/auth/entites/m2fa.entity';
 import { Token } from 'src/modules/auth/entites/token.entity';
 import { OtpToken } from 'src/modules/auth/entites/otp-token.entity';
 import { OAuthAccount } from 'src/modules/oauth/entities/oauth_account.entity';
-import { PaymentTransaction } from 'src/modules/payments/entities/transaction.entity';
-import { Invoice } from 'src/modules/payments/entities/invoice.entity';
 
 @Entity({
   name: 'users',
@@ -44,7 +42,7 @@ export class User extends NumericSoftDeleteEntity {
   })
   status: AccountStatusType;
 
-  @Column({ type: 'boolean', default: false })
+  @Column({ type: 'boolean', default: true })
   is_verified: boolean;
 
   @Column({ type: 'boolean', default: false })
@@ -100,10 +98,4 @@ export class User extends NumericSoftDeleteEntity {
     onDelete: 'CASCADE',
   })
   oauth_accounts: OAuthAccount[];
-
-  @OneToMany(() => PaymentTransaction, (transaction) => transaction.user)
-  transactions: PaymentTransaction[];
-
-  @OneToMany(() => Invoice, (invoice) => invoice.user)
-  invoices: Invoice[];
 }

@@ -31,13 +31,19 @@ import { OauthModule } from './modules/oauth/oauth.module';
 import { OAuthAccount } from './modules/oauth/entities/oauth_account.entity';
 import { FilesModule } from './modules/files/files.module';
 import { FilesModuleOptions } from './modules/files/types/files.types';
-import { PaymentsModule } from './modules/payments/payments.module';
-import { PaymentTransaction } from './modules/payments/entities/transaction.entity';
-import { Invoice } from './modules/payments/entities/invoice.entity';
 import { LoggerMiddleware } from './common/middleware/logger.middleware';
 import { FileReference } from './modules/files/entities/file.entity';
 import { AppConfigModule } from './modules/app-config/app-config.module';
 import { AppConfig } from './modules/app-config/entities/app-config.entity';
+import { InvoiceModule } from './modules/invoice/invoice.module';
+import { CustomersModule } from './modules/customers/customers.module';
+import { ProductsModule } from './modules/products/products.module';
+import { Invoice } from './modules/invoice/entities/invoice.entity';
+import { Customer } from './modules/customers/entities/customers.entity';
+import { Product } from './modules/products/entities/product.entity';
+import { InvoiceItem } from './modules/invoice/entities/invoice-item.entity';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   imports: [
@@ -86,10 +92,12 @@ import { AppConfig } from './modules/app-config/entities/app-config.entity';
             OtpToken,
             M2FA,
             OAuthAccount,
-            PaymentTransaction,
-            Invoice,
             FileReference,
             AppConfig,
+            Invoice,
+            InvoiceItem,
+            Customer,
+            Product,
           ],
           synchronize:
             configService.getOrThrow<string>('NODE_ENV') !== 'production',
@@ -137,8 +145,12 @@ import { AppConfig } from './modules/app-config/entities/app-config.entity';
     OauthModule,
     CommonModule,
     FilesModule,
-    PaymentsModule,
     AppConfigModule,
+    InvoiceModule,
+    CustomersModule,
+    ProductsModule,
+    AnalyticsModule,
+    ScheduleModule.forRoot({}),
   ],
   controllers: [AppController],
   providers: [

@@ -5,7 +5,7 @@
     "full_name": "Admin User",
     "is_verified": true,
     "status": "active",
-    "roles": ["admin"]
+    "roles": ["super_admin"]
   },
   {
     "email": "user@example.com",

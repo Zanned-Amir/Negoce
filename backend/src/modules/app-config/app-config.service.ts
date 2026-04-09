@@ -1,6 +1,12 @@
-import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import type { Redis } from 'ioredis';
 import {
   REDIS_CLIENT,
@@ -8,6 +14,10 @@ import {
 } from 'src/modules/redis/constant/redis.constant';
 import { AppConfig } from './entities/app-config.entity';
 import { UpdateAppConfigDto } from './dto/update-app-config.dto';
+import { FilesService } from '../files/files.service';
+import { getFileOptions } from 'src/common/utils/file.utils';
+import { ENTITES_TYPES } from '../files/types/files.types';
+import { FileReference } from '../files/entities/file.entity';
 
 const CONFIG_RELOAD_CHANNEL = 'config:reload';
 
@@ -21,6 +31,10 @@ export class AppConfigService implements OnModuleInit {
     private readonly configRepository: Repository<AppConfig>,
     @Inject(REDIS_CLIENT) private readonly publisher: Redis,
     @Inject(REDIS_SUBSCRIBER) private readonly subscriber: Redis,
+    @InjectRepository(FileReference)
+    private readonly fileRefRepository: Repository<FileReference>,
+    private readonly filesService: FilesService,
+    private readonly dataSource: DataSource,
   ) {}
 
   // ─── Load once at app start ───────────────────────────────────
@@ -57,16 +71,52 @@ export class AppConfigService implements OnModuleInit {
 
   // ─── Zero DB hit getter ───────────────────────────────────────
 
-  getConfig(): AppConfig {
-    return this.config;
+  async getConfig() {
+    const logo = await this.fileRefRepository.findOne({
+      where: {
+        entity_type: ENTITES_TYPES.APP_CONFIG,
+        entity_id: this.config.id.toString(),
+      },
+    });
+
+    const logoUrl = logo
+      ? await this.filesService.getFileUrlById(logo.id)
+      : null;
+
+    return {
+      ...this.config,
+      logo_url: logoUrl?.url ?? null,
+    };
   }
 
-  getPublicConfig() {
-    const { app_name, currency, is_under_maintenance } = this.config;
+  async getPublicConfig() {
+    const {
+      app_name,
+      is_under_maintenance,
+      tva_number,
+      email,
+      phone_number,
+      adresse,
+    } = this.config;
+
+    const logo = await this.fileRefRepository.findOne({
+      where: {
+        entity_type: ENTITES_TYPES.APP_CONFIG,
+        entity_id: this.config.id.toString(),
+      },
+    });
+
+    const logoUrl = logo
+      ? await this.filesService.getFileUrlById(logo.id)
+      : null;
 
     return {
       app_name,
-      currency,
+      tva_number,
+      email,
+      phone_number,
+      adresse,
+      logo_url: logoUrl?.url ?? null,
       is_under_maintenance,
     };
   }
@@ -78,5 +128,98 @@ export class AppConfigService implements OnModuleInit {
     await this.loadConfig();
     await this.publisher.publish(CONFIG_RELOAD_CHANNEL, '1');
     return this.config;
+  }
+
+  // ───  set company logo file  ────────────────────────────────────
+
+  async setCompLogo(file: Express.Multer.File) {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const manager = queryRunner.manager;
+      const config = await manager.findOne(AppConfig, { where: { id: 1 } });
+      if (!config) {
+        throw new NotFoundException('AppConfig not found');
+      }
+
+      // check if there's an existing logo and delete it
+
+      const existingLogo = await this.fileRefRepository.findOne({
+        where: {
+          entity_type: ENTITES_TYPES.APP_CONFIG,
+          entity_id: config.id.toString(),
+        },
+      });
+
+      if (existingLogo) {
+        await this.filesService.deleteFile(existingLogo.id, queryRunner);
+        await manager.delete(FileReference, existingLogo.id);
+      }
+
+      const fileOptions = getFileOptions(
+        file,
+        `admin/company-logo`,
+        ENTITES_TYPES.APP_CONFIG,
+        config.id.toString(),
+      );
+      const uploadedFile = await this.filesService.createFile(
+        fileOptions,
+        queryRunner,
+      );
+
+      await queryRunner.commitTransaction();
+      await this.publisher.publish(CONFIG_RELOAD_CHANNEL, '1');
+      await this.loadConfig();
+
+      return await this.filesService.getFileUrlById(uploadedFile.id);
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      this.logger.error('Failed to set company logo', error.stack);
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  async deleteCompLogo() {
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+      const manager = queryRunner.manager;
+      const config = await manager.findOne(AppConfig, { where: { id: 1 } });
+      if (!config) {
+        throw new NotFoundException('AppConfig not found');
+      }
+
+      const existingLogo = await this.fileRefRepository.findOne({
+        where: {
+          entity_type: ENTITES_TYPES.APP_CONFIG,
+          entity_id: config.id.toString(),
+        },
+      });
+
+      if (!existingLogo) {
+        throw new NotFoundException('Company logo not found');
+      }
+
+      await this.filesService.deleteFile(existingLogo.id, queryRunner);
+      await manager.delete(FileReference, existingLogo.id);
+
+      await queryRunner.commitTransaction();
+      await this.publisher.publish(CONFIG_RELOAD_CHANNEL, '1');
+      await this.loadConfig();
+
+      return { success: true };
+    } catch (error) {
+      await queryRunner.rollbackTransaction();
+      this.logger.error('Failed to delete company logo', error.stack);
+      throw error;
+    } finally {
+      await queryRunner.release();
+    }
   }
 }

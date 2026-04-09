@@ -10,4 +10,7 @@ export default defineConfig({
       "@": new URL("./app", import.meta.url).pathname,
     },
   },
+  server: {
+    port: 4000,
+  },
 });

@@ -3,5 +3,194 @@
     "title": "Frontend",
     "highlight": "Starter",
     "subtitle": "Get started by editing"
+  },
+  "common": {
+    "search": "Search...",
+    "filters": "Filters",
+    "clearAll": "Clear all",
+    "reset": "Reset",
+    "any": "Any",
+    "from": "From",
+    "to": "To",
+    "rowsPerPage": "Rows per page",
+    "showing": "Showing",
+    "toWord": "to",
+    "of": "of",
+    "results": "results",
+    "result": "result",
+    "searching": "Searching...",
+    "actions": "Actions",
+    "nothingToShow": "Nothing to show yet",
+    "tryChangingFilters": "Try changing filters or search query.",
+    "allLabel": "All {{label}}",
+    "active": "Active",
+    "inactive": "Inactive",
+    "validation": {
+      "maxGreaterThanMin": "Max value must be greater than min value"
+    }
+  },
+  "layout": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "invoice": "Invoices",
+      "config": "Config",
+      "users": "Users"
+    },
+    "collapse": "Collapse",
+    "account": "My account",
+    "profile": "Profile",
+    "logout": "Logout",
+    "unknownUser": "Unknown User",
+    "user": "User"
+  },
+  "auth": {
+    "login": {
+      "adminOnly": "Admin access only",
+      "signIn": "Sign in",
+      "signingIn": "Signing in...",
+      "credentials": "Enter your credentials to access the admin panel",
+      "email": "Email",
+      "password": "Password",
+      "forgotPassword": "Forgot password?",
+      "contactAdmin": "Forgot your password? Contact your system administrator.",
+      "invalidEmail": "Invalid email address",
+      "passwordMin": "Password must be at least 6 characters"
+    },
+    "reset": {
+      "title": "Reset Password (OTP)",
+      "forced": "You must reset your password before accessing the app.",
+      "description": "Send OTP to your email, then set a new password.",
+      "sendOtp": "Send OTP",
+      "sendingOtp": "Sending OTP...",
+      "tokenAuto": "Token is handled automatically after you click \"Send OTP\".",
+      "otpCode": "OTP Code",
+      "newPassword": "New Password",
+      "resetPassword": "Reset Password",
+      "resetting": "Resetting...",
+      "sendOtpFirst": "Send OTP first to initialize your secure reset token.",
+      "backToLogin": "Back to Login",
+      "tokenMissing": "Reset token was not returned by server.",
+      "tokenRetry": "Please try sending OTP again."
+    }
+  },
+  "profile": {
+    "title": "Profile",
+    "description": "View and update your account profile",
+    "myAccount": "My Account",
+    "fullName": "Full Name",
+    "phoneNumber": "Phone Number",
+    "email": "Email",
+    "status": "Status",
+    "role": "Role",
+    "saveProfile": "Save Profile",
+    "resetPassword": "Reset Password",
+    "currentPassword": "Current Password",
+    "newPassword": "New Password"
+  },
+  "usersPage": {
+    "title": "Users",
+    "description": "Manage users with filters, details, edit, delete and reset password",
+    "refresh": "Refresh",
+    "hideCreate": "Hide Create",
+    "createUser": "Create User",
+    "createUserTitle": "Create User",
+    "fullName": "Full Name",
+    "email": "Email",
+    "phoneNumber": "Phone Number",
+    "role": "Role",
+    "selectRole": "Select role",
+    "cancel": "Cancel",
+    "create": "Create",
+    "status": "Status",
+    "verified": "Verified",
+    "notVerified": "Not verified",
+    "createdAt": "Created At",
+    "id": "ID",
+    "current": "Current",
+    "lastLogin": "Last Login",
+    "details": "Details",
+    "deleteConfirm": "Delete user {{name}}?",
+    "detailsTitle": "User Details",
+    "editTitle": "Edit User",
+    "loadingDetails": "Loading user details...",
+    "phone": "Phone",
+    "saveChanges": "Save Changes",
+    "resetPassword": "Reset Password",
+    "mode": "Mode",
+    "autoGenerate": "Auto-generate",
+    "manualPassword": "Manual password",
+    "newPassword": "New Password"
+  },
+  "notFound": {
+    "title": "Page Not Found",
+    "description": "The page you are looking for does not exist or was moved.",
+    "goDashboard": "Go to Dashboard"
+  },
+  "dashboard": {
+    "header": {
+      "title": "Invoice Analytics",
+      "description": "Monitor KPIs, trends, and recent invoice activity."
+    },
+    "period": {
+      "daily": "Daily",
+      "monthly": "Monthly",
+      "yearly": "Yearly"
+    },
+    "filters": {
+      "all": "All"
+    },
+    "actions": {
+      "refresh": "Refresh"
+    },
+    "status": {
+      "paid": "Paid",
+      "pending": "Pending",
+      "cancelled": "Cancelled"
+    },
+    "kpi": {
+      "totalInvoices": "Total Invoices",
+      "totalInvoicesSub": "All invoice documents",
+      "revenueHt": "Revenue HT",
+      "revenueHtSub": "Total before tax",
+      "netToPay": "Net to Pay",
+      "netToPaySub": "Incl. taxes and stamp",
+      "paidAmount": "Paid Amount",
+      "paidAmountSub": "{{count}} paid invoices",
+      "pendingAmount": "Pending Amount",
+      "pendingAmountSub": "{{count}} pending invoices",
+      "cancelled": "Cancelled",
+      "cancelledSub": "Cancelled invoices"
+    },
+    "charts": {
+      "invoicesVsRevenue": "Invoices vs Revenue HT",
+      "invoicesVsRevenueSub": "Count and total HT per period",
+      "statusDistribution": "Status Distribution",
+      "statusDistributionSub": "Paid / Pending / Cancelled split",
+      "htVsTva": "HT vs TVA",
+      "htVsTvaSub": "Stacked - last 12 data points",
+      "avgInvoiceValue": "Average Invoice Value",
+      "avgInvoiceValueSub": "Average net to pay over time"
+    },
+    "legend": {
+      "invoices": "Invoices",
+      "totalHt": "Total HT",
+      "ht": "HT",
+      "tva": "TVA",
+      "avgInvoiceValue": "Avg Invoice Value"
+    },
+    "recent": {
+      "title": "Recent Invoices",
+      "subtitle": "Last 10 invoices",
+      "noInvoices": "No invoices found"
+    },
+    "table": {
+      "blNumber": "BL Number",
+      "date": "Date",
+      "customer": "Customer",
+      "totalHt": "Total HT",
+      "tva": "TVA",
+      "netToPay": "Net to Pay",
+      "status": "Status"
+    }
   }
 }

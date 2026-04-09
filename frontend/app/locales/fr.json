@@ -1,0 +1,196 @@
+{
+  "home": {
+    "title": "Frontend",
+    "highlight": "Démarrage",
+    "subtitle": "Commencez en modifiant"
+  },
+  "common": {
+    "search": "Rechercher...",
+    "filters": "Filtres",
+    "clearAll": "Tout effacer",
+    "reset": "Réinitialiser",
+    "any": "Tous",
+    "from": "De",
+    "to": "À",
+    "rowsPerPage": "Lignes par page",
+    "showing": "Affichage",
+    "toWord": "à",
+    "of": "sur",
+    "results": "résultats",
+    "result": "résultat",
+    "searching": "Recherche...",
+    "actions": "Actions",
+    "nothingToShow": "Aucune donnée à afficher",
+    "tryChangingFilters": "Essayez de changer les filtres ou la recherche.",
+    "allLabel": "Tous {{label}}",
+    "active": "Actif",
+    "inactive": "Inactif",
+    "validation": {
+      "maxGreaterThanMin": "La valeur max doit être supérieure à la valeur min"
+    }
+  },
+  "layout": {
+    "nav": {
+      "dashboard": "Tableau de bord",
+      "invoice": "Factures",
+      "config": "Configuration",
+      "users": "Utilisateurs"
+    },
+    "collapse": "Réduire",
+    "account": "Mon compte",
+    "profile": "Profil",
+    "logout": "Déconnexion",
+    "unknownUser": "Utilisateur inconnu",
+    "user": "Utilisateur"
+  },
+  "auth": {
+    "login": {
+      "adminOnly": "Accès administrateur uniquement",
+      "signIn": "Connexion",
+      "signingIn": "Connexion en cours...",
+      "credentials": "Entrez vos identifiants pour accéder au panneau d'administration",
+      "email": "Email",
+      "password": "Mot de passe",
+      "forgotPassword": "Mot de passe oublié ?",
+      "contactAdmin": "Mot de passe oublié ? Contactez votre administrateur système.",
+      "invalidEmail": "Adresse email invalide",
+      "passwordMin": "Le mot de passe doit contenir au moins 6 caractères"
+    },
+    "reset": {
+      "title": "Réinitialiser le mot de passe (OTP)",
+      "forced": "Vous devez réinitialiser votre mot de passe avant d'accéder à l'application.",
+      "description": "Envoyez un OTP à votre email, puis définissez un nouveau mot de passe.",
+      "sendOtp": "Envoyer OTP",
+      "sendingOtp": "Envoi OTP...",
+      "tokenAuto": "Le token est géré automatiquement après avoir cliqué sur \"Envoyer OTP\".",
+      "otpCode": "Code OTP",
+      "newPassword": "Nouveau mot de passe",
+      "resetPassword": "Réinitialiser le mot de passe",
+      "resetting": "Réinitialisation...",
+      "sendOtpFirst": "Envoyez d'abord l'OTP pour initialiser votre token de réinitialisation sécurisé.",
+      "backToLogin": "Retour à la connexion",
+      "tokenMissing": "Le token de réinitialisation n'a pas été renvoyé par le serveur.",
+      "tokenRetry": "Veuillez réessayer d'envoyer l'OTP."
+    }
+  },
+  "profile": {
+    "title": "Profil",
+    "description": "Voir et mettre à jour votre profil",
+    "myAccount": "Mon compte",
+    "fullName": "Nom complet",
+    "phoneNumber": "Numéro de téléphone",
+    "email": "Email",
+    "status": "Statut",
+    "role": "Rôle",
+    "saveProfile": "Enregistrer le profil",
+    "resetPassword": "Réinitialiser le mot de passe",
+    "currentPassword": "Mot de passe actuel",
+    "newPassword": "Nouveau mot de passe"
+  },
+  "usersPage": {
+    "title": "Utilisateurs",
+    "description": "Gérer les utilisateurs avec filtres, détails, modification, suppression et réinitialisation du mot de passe",
+    "refresh": "Actualiser",
+    "hideCreate": "Masquer création",
+    "createUser": "Créer utilisateur",
+    "createUserTitle": "Créer utilisateur",
+    "fullName": "Nom complet",
+    "email": "Email",
+    "phoneNumber": "Numéro de téléphone",
+    "role": "Rôle",
+    "selectRole": "Sélectionner un rôle",
+    "cancel": "Annuler",
+    "create": "Créer",
+    "status": "Statut",
+    "verified": "Vérifié",
+    "notVerified": "Non vérifié",
+    "createdAt": "Créé le",
+    "id": "ID",
+    "current": "Actuel",
+    "lastLogin": "Dernière connexion",
+    "details": "Détails",
+    "deleteConfirm": "Supprimer l'utilisateur {{name}} ?",
+    "detailsTitle": "Détails utilisateur",
+    "editTitle": "Modifier utilisateur",
+    "loadingDetails": "Chargement des détails utilisateur...",
+    "phone": "Téléphone",
+    "saveChanges": "Enregistrer les modifications",
+    "resetPassword": "Réinitialiser le mot de passe",
+    "mode": "Mode",
+    "autoGenerate": "Auto-générer",
+    "manualPassword": "Mot de passe manuel",
+    "newPassword": "Nouveau mot de passe"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "description": "La page que vous cherchez n'existe pas ou a été déplacée.",
+    "goDashboard": "Aller au tableau de bord"
+  },
+  "dashboard": {
+    "header": {
+      "title": "Analyse des factures",
+      "description": "Suivez les KPI, tendances et l'activité récente des factures."
+    },
+    "period": {
+      "daily": "Journalier",
+      "monthly": "Mensuel",
+      "yearly": "Annuel"
+    },
+    "filters": {
+      "all": "Tous"
+    },
+    "actions": {
+      "refresh": "Actualiser"
+    },
+    "status": {
+      "paid": "Payée",
+      "pending": "En attente",
+      "cancelled": "Annulée"
+    },
+    "kpi": {
+      "totalInvoices": "Total factures",
+      "totalInvoicesSub": "Tous les documents de facture",
+      "revenueHt": "Chiffre HT",
+      "revenueHtSub": "Total hors taxes",
+      "netToPay": "Net à payer",
+      "netToPaySub": "Incl. taxes et timbre",
+      "paidAmount": "Montant payé",
+      "paidAmountSub": "{{count}} factures payées",
+      "pendingAmount": "Montant en attente",
+      "pendingAmountSub": "{{count}} factures en attente",
+      "cancelled": "Annulées",
+      "cancelledSub": "Factures annulées"
+    },
+    "charts": {
+      "invoicesVsRevenue": "Factures vs Chiffre HT",
+      "invoicesVsRevenueSub": "Nombre et total HT par période",
+      "statusDistribution": "Répartition des statuts",
+      "statusDistributionSub": "Répartition Payée / En attente / Annulée",
+      "htVsTva": "HT vs TVA",
+      "htVsTvaSub": "Empilé — 12 derniers points",
+      "avgInvoiceValue": "Valeur moyenne des factures",
+      "avgInvoiceValueSub": "Moyenne du net à payer dans le temps"
+    },
+    "legend": {
+      "invoices": "Factures",
+      "totalHt": "Total HT",
+      "ht": "HT",
+      "tva": "TVA",
+      "avgInvoiceValue": "Valeur moyenne facture"
+    },
+    "recent": {
+      "title": "Factures récentes",
+      "subtitle": "10 dernières factures",
+      "noInvoices": "Aucune facture trouvée"
+    },
+    "table": {
+      "blNumber": "N° BL",
+      "date": "Date",
+      "customer": "Client",
+      "totalHt": "Total HT",
+      "tva": "TVA",
+      "netToPay": "Net à payer",
+      "status": "Statut"
+    }
+  }
+}

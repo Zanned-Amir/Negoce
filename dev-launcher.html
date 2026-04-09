@@ -1,0 +1,984 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DevLauncher</title>
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+    <style>
+      :root,
+      [data-theme="light"] {
+        --bg: #f7f6f2;
+        --surface: #f9f8f5;
+        --surface-2: #fbfbf9;
+        --surface-off: #f3f0ec;
+        --border: oklch(0.3 0.01 80/0.12);
+        --text: #28251d;
+        --muted: #7a7974;
+        --faint: #bab9b4;
+        --primary: #01696f;
+        --primary-h: #0c4e54;
+        --primary-hl: #cedcd8;
+        --success: #437a22;
+        --success-bg: #d4dfcc;
+        --error: #a12c7b;
+        --error-bg: #e0ced7;
+        --warning: #964219;
+        --warning-bg: #ddcfc6;
+        --blue: #006494;
+        --sh-sm: 0 1px 2px oklch(0.2 0.01 80/0.06);
+        --sh-md: 0 4px 12px oklch(0.2 0.01 80/0.08);
+        --sh-lg: 0 12px 32px oklch(0.2 0.01 80/0.12);
+        --r-sm: 0.375rem;
+        --r-md: 0.5rem;
+        --r-lg: 0.75rem;
+        --r-full: 9999px;
+        --xs: clamp(0.75rem, 0.7rem + 0.25vw, 0.875rem);
+        --sm: clamp(0.875rem, 0.8rem + 0.35vw, 1rem);
+        --base: clamp(1rem, 0.95rem + 0.25vw, 1.125rem);
+        --lg: clamp(1.125rem, 1rem + 0.75vw, 1.5rem);
+        --sp1: 0.25rem;
+        --sp2: 0.5rem;
+        --sp3: 0.75rem;
+        --sp4: 1rem;
+        --sp5: 1.25rem;
+        --sp6: 1.5rem;
+        --sp8: 2rem;
+        --tr: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+        --font: "Satoshi", "Inter", sans-serif;
+      }
+      [data-theme="dark"] {
+        --bg: #0f0f0e;
+        --surface: #161614;
+        --surface-2: #1c1c1a;
+        --surface-off: #222220;
+        --border: oklch(1 0 0/0.08);
+        --text: #cdccca;
+        --muted: #797876;
+        --faint: #4a4948;
+        --primary: #4f98a3;
+        --primary-h: #3d8490;
+        --primary-hl: #1e3335;
+        --success: #6daa45;
+        --success-bg: #1e2e18;
+        --error: #d163a7;
+        --error-bg: #2a1520;
+        --warning: #bb653b;
+        --warning-bg: #2a1a10;
+        --blue: #5591c7;
+        --sh-sm: 0 1px 2px oklch(0 0 0/0.3);
+        --sh-md: 0 4px 12px oklch(0 0 0/0.4);
+        --sh-lg: 0 12px 32px oklch(0 0 0/0.5);
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        -webkit-font-smoothing: antialiased;
+      }
+      body {
+        min-height: 100dvh;
+        font-family: var(--font);
+        font-size: var(--base);
+        color: var(--text);
+        background: var(--bg);
+        display: flex;
+        flex-direction: column;
+      }
+      button {
+        cursor: pointer;
+        background: none;
+        border: none;
+        font: inherit;
+        color: inherit;
+      }
+      a,
+      button {
+        transition:
+          color var(--tr),
+          background var(--tr),
+          box-shadow var(--tr),
+          opacity var(--tr);
+      }
+      :focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+        border-radius: var(--r-sm);
+      }
+
+      .hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--sp4) var(--sp6);
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: var(--sp3);
+        font-size: var(--lg);
+        font-weight: 700;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .logo svg {
+        color: var(--primary);
+      }
+      .theme-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: var(--r-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+      }
+      .theme-btn:hover {
+        background: var(--surface-off);
+        color: var(--text);
+      }
+
+      .main {
+        flex: 1;
+        max-width: 900px;
+        width: 100%;
+        margin: 0 auto;
+        padding: var(--sp8) var(--sp6);
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp8);
+      }
+
+      .warn {
+        background: var(--warning-bg);
+        border: 1px solid oklch(from var(--warning) l c h/.3);
+        border-radius: var(--r-lg);
+        padding: var(--sp4) var(--sp5);
+        font-size: var(--sm);
+        color: var(--warning);
+        display: flex;
+        gap: var(--sp3);
+        align-items: flex-start;
+      }
+      .warn strong {
+        color: var(--text);
+      }
+      code {
+        background: oklch(from var(--warning) l c h/.15);
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 0.85em;
+      }
+
+      .sbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--sp3) var(--sp5);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+      }
+      .sbar-l {
+        display: flex;
+        align-items: center;
+        gap: var(--sp3);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: var(--r-full);
+        background: var(--faint);
+        transition: background var(--tr);
+      }
+      .dot.running {
+        background: var(--success);
+        box-shadow: 0 0 6px var(--success);
+        animation: pulse 2s ease-in-out infinite;
+      }
+      .dot.partial {
+        background: var(--warning);
+        box-shadow: 0 0 6px var(--warning);
+        animation: pulse 2s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 1;
+        }
+        50% {
+          opacity: 0.4;
+        }
+      }
+      .stxt {
+        font-size: var(--sm);
+        color: var(--muted);
+      }
+      .stxt strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+      .btns {
+        display: flex;
+        gap: var(--sp2);
+      }
+      .btn-launch {
+        display: flex;
+        align-items: center;
+        gap: var(--sp2);
+        padding: var(--sp2) var(--sp4);
+        border-radius: var(--r-md);
+        font-size: var(--sm);
+        font-weight: 600;
+        background: var(--primary);
+        color: #fff;
+      }
+      .btn-launch:hover:not(:disabled) {
+        background: var(--primary-h);
+      }
+      .btn-launch:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn-stopall {
+        display: flex;
+        align-items: center;
+        gap: var(--sp2);
+        padding: var(--sp2) var(--sp4);
+        border-radius: var(--r-md);
+        font-size: var(--sm);
+        font-weight: 600;
+        background: var(--error-bg);
+        color: var(--error);
+        border: 1px solid oklch(from var(--error) l c h/.25);
+      }
+      .btn-stopall:hover {
+        background: var(--error);
+        color: #fff;
+      }
+
+      .sec-title {
+        font-size: var(--xs);
+        font-weight: 700;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.09em;
+        margin-bottom: var(--sp3);
+      }
+      .order-hint {
+        display: flex;
+        align-items: center;
+        gap: var(--sp2);
+        font-size: var(--xs);
+        color: var(--muted);
+        margin-bottom: var(--sp4);
+        flex-wrap: wrap;
+      }
+      .order-step {
+        padding: 2px var(--sp2);
+        border-radius: var(--r-full);
+        background: var(--surface-off);
+        font-weight: 600;
+      }
+      .order-arrow {
+        color: var(--faint);
+      }
+
+      .services {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp4);
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-sm);
+        overflow: hidden;
+        transition: box-shadow var(--tr);
+      }
+      .card:hover {
+        box-shadow: var(--sh-md);
+      }
+      .card-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: var(--sp4) var(--sp5);
+      }
+      .card-info {
+        display: flex;
+        align-items: center;
+        gap: var(--sp3);
+        flex: 1;
+      }
+      .card-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: var(--r-md);
+        background: var(--surface-off);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--primary);
+        flex-shrink: 0;
+      }
+      .card-icon.infra {
+        color: var(--blue);
+      }
+      .card-meta {
+        flex: 1;
+        min-width: 0;
+      }
+      .card-name {
+        font-size: var(--base);
+        font-weight: 600;
+        color: var(--text);
+      }
+      .card-desc {
+        font-size: var(--xs);
+        color: var(--muted);
+      }
+      .card-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--sp2);
+        flex-shrink: 0;
+        flex-wrap: wrap;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp1);
+        padding: 2px var(--sp2);
+        border-radius: var(--r-full);
+        font-size: var(--xs);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .b-stopped {
+        background: var(--surface-off);
+        color: var(--muted);
+      }
+      .b-running {
+        background: var(--success-bg);
+        color: var(--success);
+      }
+      .b-starting {
+        background: var(--warning-bg);
+        color: var(--warning);
+      }
+      .b-error {
+        background: var(--error-bg);
+        color: var(--error);
+      }
+
+      .ib {
+        width: 34px;
+        height: 34px;
+        border-radius: var(--r-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+      }
+      .ib:hover {
+        background: var(--surface-off);
+        color: var(--text);
+      }
+      .ib.open-lnk:hover {
+        color: var(--primary);
+      }
+
+      .btn-start {
+        display: flex;
+        align-items: center;
+        gap: var(--sp1);
+        padding: var(--sp2) var(--sp3);
+        border-radius: var(--r-md);
+        font-size: var(--sm);
+        font-weight: 600;
+        background: var(--success-bg);
+        color: var(--success);
+        border: 1px solid oklch(from var(--success) l c h/.25);
+      }
+      .btn-start:hover:not(:disabled) {
+        background: var(--success);
+        color: #fff;
+      }
+      .btn-start:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      /* ── CANCEL BUTTON ── */
+      .btn-cancel {
+        display: flex;
+        align-items: center;
+        gap: var(--sp1);
+        padding: var(--sp2) var(--sp3);
+        border-radius: var(--r-md);
+        font-size: var(--sm);
+        font-weight: 600;
+        background: var(--warning-bg);
+        color: var(--warning);
+        border: 1px solid oklch(from var(--warning) l c h/.25);
+      }
+      .btn-cancel:hover {
+        background: var(--warning);
+        color: #fff;
+      }
+
+      .btn-stop {
+        display: flex;
+        align-items: center;
+        gap: var(--sp1);
+        padding: var(--sp2) var(--sp3);
+        border-radius: var(--r-md);
+        font-size: var(--sm);
+        font-weight: 600;
+        background: var(--error-bg);
+        color: var(--error);
+        border: 1px solid oklch(from var(--error) l c h/.25);
+      }
+      .btn-stop:hover {
+        background: var(--error);
+        color: #fff;
+      }
+
+      .card-body {
+        border-top: 1px solid var(--border);
+        padding: var(--sp3) var(--sp5);
+        background: var(--surface-off);
+        display: none;
+      }
+      .card-body.open {
+        display: block;
+      }
+      .logbox {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: var(--r-md);
+        padding: var(--sp3);
+        font-family: "Fira Code", "Courier New", monospace;
+        font-size: 0.74rem;
+        color: var(--muted);
+        max-height: 150px;
+        overflow-y: auto;
+        line-height: 1.65;
+        margin-top: var(--sp2);
+      }
+      .ll {
+        display: block;
+      }
+      .ll.ok {
+        color: var(--success);
+      }
+      .ll.err {
+        color: var(--error);
+      }
+      .ll.info {
+        color: var(--primary);
+      }
+
+      .tc {
+        position: fixed;
+        bottom: var(--sp6);
+        right: var(--sp6);
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp2);
+      }
+      .toast {
+        padding: var(--sp3) var(--sp4);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: var(--r-lg);
+        box-shadow: var(--sh-lg);
+        font-size: var(--sm);
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: var(--sp2);
+        animation: si 0.25s ease;
+        max-width: 320px;
+      }
+      @keyframes si {
+        from {
+          transform: translateX(20px);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
+      }
+
+      @media (max-width: 480px) {
+        .main {
+          padding: var(--sp5) var(--sp4);
+        }
+        .sbar {
+          flex-direction: column;
+          gap: var(--sp3);
+          align-items: flex-start;
+        }
+        .card-hdr {
+          flex-wrap: wrap;
+          gap: var(--sp3);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hdr">
+      <a href="#" class="logo">
+        <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+          <rect
+            x="2"
+            y="2"
+            width="10"
+            height="10"
+            rx="2"
+            fill="currentColor"
+            opacity=".9"
+          />
+          <rect
+            x="16"
+            y="2"
+            width="10"
+            height="10"
+            rx="2"
+            fill="currentColor"
+            opacity=".5"
+          />
+          <rect
+            x="2"
+            y="16"
+            width="10"
+            height="10"
+            rx="2"
+            fill="currentColor"
+            opacity=".5"
+          />
+          <rect
+            x="16"
+            y="16"
+            width="10"
+            height="10"
+            rx="2"
+            fill="currentColor"
+            opacity=".25"
+          />
+        </svg>
+        DevLauncher
+      </a>
+      <button class="theme-btn" data-theme-toggle aria-label="Toggle theme">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      </button>
+    </header>
+
+    <main class="main">
+      <div id="bridgeWarn" class="warn" style="display: none">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          style="flex-shrink: 0; margin-top: 1px"
+        >
+          <path
+            d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"
+          />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </svg>
+        <span>
+          <strong>Bridge not running.</strong>
+          Double-click <code>start.bat</code> (Windows) or run
+          <code>./start.sh</code> (Mac/Linux). Retrying…
+        </span>
+      </div>
+
+      <div class="sbar">
+        <div class="sbar-l">
+          <div class="dot" id="gDot"></div>
+          <span class="stxt" id="gTxt"><strong>Connecting…</strong></span>
+        </div>
+        <div class="btns">
+          <button class="btn-launch" id="btnLaunch" onclick="launchAll()">
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <polygon points="5 3 19 12 5 21 5 3" />
+            </svg>
+            Launch All
+          </button>
+          <button
+            class="btn-stopall"
+            id="btnStop"
+            style="display: none"
+            onclick="stopAll()"
+          >
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+            </svg>
+            Stop All
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <p class="sec-title">Services</p>
+        <div class="order-hint">
+          <span class="order-step">1. Infrastructure</span>
+          <span class="order-arrow">→</span>
+          <span class="order-step">2. Backend</span>
+          <span class="order-arrow">→</span>
+          <span class="order-step">3. Frontend</span>
+          <span style="color: var(--faint)"
+            >· Launch All starts them in this order automatically</span
+          >
+        </div>
+        <div class="services" id="svcContainer"></div>
+      </div>
+    </main>
+
+    <div class="tc" id="tc"></div>
+
+    <script>
+      const BRIDGE = "http://localhost:9999";
+      let online = false;
+
+      const DEFS = {
+        infra: {
+          name: "Infrastructure",
+          desc: "PostgreSQL · Redis · MinIO",
+          icon: "database",
+          port: null,
+          url: null,
+          isInfra: true,
+        },
+        backend: {
+          name: "Backend",
+          desc: "NestJS · :3000",
+          icon: "server",
+          port: 3000,
+          url: "http://localhost:3000",
+          isInfra: false,
+        },
+        frontend: {
+          name: "Frontend",
+          desc: "Vite v7 · :5173",
+          icon: "monitor",
+          port: 5173,
+          url: "http://localhost:5173",
+          isInfra: false,
+        },
+      };
+      const ORDER = ["infra", "backend", "frontend"];
+      const state = {};
+      ORDER.forEach((id) => {
+        state[id] = { status: "stopped", logs: [] };
+      });
+
+      async function connect() {
+        try {
+          const r = await fetch(`${BRIDGE}/status`, {
+            signal: AbortSignal.timeout(2000),
+          });
+          if (!r.ok) throw new Error();
+          const data = await r.json();
+          online = true;
+          document.getElementById("bridgeWarn").style.display = "none";
+          ORDER.forEach((id) => {
+            if (data[id]) {
+              state[id].status = data[id].state;
+              state[id].logs = data[id].logs || [];
+            }
+          });
+          render();
+          startSSE();
+        } catch {
+          online = false;
+          document.getElementById("bridgeWarn").style.display = "flex";
+          ORDER.forEach((id) => {
+            state[id].status = "stopped";
+          });
+          render();
+          setTimeout(connect, 4000);
+        }
+      }
+
+      function startSSE() {
+        const es = new EventSource(`${BRIDGE}/events`);
+        es.addEventListener("status", (e) => {
+          const { id, state: s } = JSON.parse(e.data);
+          if (!state[id]) return;
+          state[id].status = s;
+          render();
+        });
+        es.addEventListener("log", (e) => {
+          const { id, text, type } = JSON.parse(e.data);
+          if (!state[id]) return;
+          state[id].logs.push({ text, type });
+          if (state[id].logs.length > 200) state[id].logs.shift();
+          const box = document.getElementById(`log-${id}`);
+          if (box) {
+            const sp = document.createElement("span");
+            sp.className = `ll ${type || ""}`;
+            sp.textContent = text;
+            box.appendChild(sp);
+            box.appendChild(document.createTextNode("\n"));
+            box.scrollTop = box.scrollHeight;
+          }
+          updateBar();
+        });
+        es.onerror = () => {
+          es.close();
+          online = false;
+          document.getElementById("bridgeWarn").style.display = "flex";
+          setTimeout(connect, 3500);
+        };
+      }
+
+      async function api(path) {
+        if (!online) {
+          toast("Bridge not running — start it first", "error");
+          return;
+        }
+        await fetch(`${BRIDGE}${path}`, { method: "POST" }).catch(() => {});
+      }
+
+      const startSvc = (id) => api(`/start/${id}`);
+      const stopSvc = (id) => api(`/stop/${id}`);
+      const cancelSvc = (id) => api(`/cancel/${id}`); // ← cancel/reset
+      const launchAll = () => api("/start-all");
+      const stopAll = () => api("/stop-all");
+
+      function render() {
+        const c = document.getElementById("svcContainer");
+        c.innerHTML = ORDER.map((id) => card(id)).join("");
+        lucide.createIcons();
+        ORDER.forEach((id) => {
+          const box = document.getElementById(`log-${id}`);
+          if (box) box.scrollTop = box.scrollHeight;
+        });
+        updateBar();
+      }
+
+      function card(id) {
+        const s = state[id];
+        const def = DEFS[id];
+        const bc = {
+          stopped: "b-stopped",
+          starting: "b-starting",
+          running: "b-running",
+          error: "b-error",
+        }[s.status];
+        const bl = {
+          stopped: "Stopped",
+          starting: "Starting…",
+          running: "Running",
+          error: "Error",
+        }[s.status];
+        const bd = { stopped: "○", starting: "◌", running: "●", error: "✕" }[
+          s.status
+        ];
+        const isR = s.status === "running";
+        const isS = s.status === "starting";
+        const isE = s.status === "error";
+        const bodyOpen = isR || isS || isE || s.logs.length > 0;
+        const logs = s.logs
+          .slice(-25)
+          .map((l) => `<span class="ll ${l.type || ""}">${esc(l.text)}</span>`)
+          .join("\n");
+        const iconClass = def.isInfra ? "card-icon infra" : "card-icon";
+
+        return `
+  <div class="card" id="card-${id}">
+    <div class="card-hdr">
+      <div class="card-info">
+        <div class="${iconClass}"><i data-lucide="${def.icon}" width="20" height="20"></i></div>
+        <div class="card-meta">
+          <div class="card-name">${def.name}</div>
+          <div class="card-desc">${def.desc}</div>
+        </div>
+      </div>
+      <div class="card-actions">
+        <span class="badge ${bc}">${bd} ${bl}</span>
+
+        ${isR && def.url ? `<a href="${def.url}" target="_blank" rel="noopener noreferrer" class="ib open-lnk" title="Open in browser"><i data-lucide="external-link" width="15" height="15"></i></a>` : ""}
+        ${isR && id === "infra" ? `<a href="http://localhost:9001" target="_blank" rel="noopener noreferrer" class="ib open-lnk" title="MinIO Console"><i data-lucide="box" width="15" height="15"></i></a>` : ""}
+
+        <button class="ib" onclick="toggleBody('${id}')" title="Toggle logs">
+          <i data-lucide="terminal" width="15" height="15"></i>
+        </button>
+
+        ${
+          !isR && !isS && !isE
+            ? `
+          <button class="btn-start" onclick="startSvc('${id}')">
+            <i data-lucide="play" width="13" height="13"></i> Start
+          </button>`
+            : ""
+        }
+
+        ${
+          isS
+            ? `
+          <button class="btn-start" disabled>
+            <i data-lucide="loader" width="13" height="13"></i> Starting…
+          </button>
+          <button class="btn-cancel" onclick="cancelSvc('${id}')" title="Cancel startup">
+            <i data-lucide="x" width="13" height="13"></i> Cancel
+          </button>`
+            : ""
+        }
+
+        ${
+          isE
+            ? `
+          <button class="btn-cancel" onclick="cancelSvc('${id}')" title="Reset error state">
+            <i data-lucide="rotate-ccw" width="13" height="13"></i> Reset
+          </button>`
+            : ""
+        }
+
+        ${
+          isR
+            ? `
+          <button class="btn-stop" onclick="stopSvc('${id}')">
+            <i data-lucide="square" width="13" height="13"></i> Stop
+          </button>`
+            : ""
+        }
+      </div>
+    </div>
+    <div class="card-body ${bodyOpen ? "open" : ""}" id="body-${id}">
+      <div class="logbox" id="log-${id}">
+        ${logs || '<span style="color:var(--faint)">No logs yet.</span>'}
+      </div>
+    </div>
+  </div>`;
+      }
+
+      function toggleBody(id) {
+        document.getElementById(`body-${id}`)?.classList.toggle("open");
+      }
+
+      function updateBar() {
+        const dot = document.getElementById("gDot");
+        const txt = document.getElementById("gTxt");
+        const bL = document.getElementById("btnLaunch");
+        const bS = document.getElementById("btnStop");
+        const running = ORDER.filter(
+          (id) => state[id].status === "running",
+        ).length;
+        const starting = ORDER.filter(
+          (id) => state[id].status === "starting",
+        ).length;
+        const total = ORDER.length;
+        if (running === total) {
+          dot.className = "dot running";
+          txt.innerHTML = `<strong>All services running</strong> · ${total}/${total} active`;
+          bL.disabled = true;
+          bS.style.display = "flex";
+        } else if (running > 0 || starting > 0) {
+          dot.className = "dot partial";
+          txt.innerHTML = `<strong>${running + starting} of ${total}</strong> services active`;
+          bL.disabled = false;
+          bS.style.display = "flex";
+        } else {
+          dot.className = "dot";
+          txt.innerHTML = `<strong>All services stopped</strong>`;
+          bL.disabled = false;
+          bS.style.display = "none";
+        }
+      }
+
+      function esc(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+      }
+
+      function toast(msg, type) {
+        const c = document.getElementById("tc");
+        const t = document.createElement("div");
+        t.className = "toast";
+        const col =
+          type === "success"
+            ? "var(--success)"
+            : type === "error"
+              ? "var(--error)"
+              : "var(--primary)";
+        t.innerHTML = `<span style="color:${col}">${type === "success" ? "✓" : type === "error" ? "✕" : "ℹ"}</span> ${msg}`;
+        c.appendChild(t);
+        setTimeout(() => {
+          t.style.transition = "opacity .3s";
+          t.style.opacity = "0";
+          setTimeout(() => t.remove(), 300);
+        }, 3500);
+      }
+
+      (function () {
+        const t = document.querySelector("[data-theme-toggle]");
+        const r = document.documentElement;
+        let d = "dark";
+        r.setAttribute("data-theme", d);
+        t &&
+          t.addEventListener("click", () => {
+            d = d === "dark" ? "light" : "dark";
+            r.setAttribute("data-theme", d);
+            t.innerHTML =
+              d === "dark"
+                ? '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'
+                : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>';
+          });
+      })();
+
+      connect();
+    </script>
+  </body>
+</html>
