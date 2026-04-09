@@ -1,5 +1,9 @@
 import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
-import { INVOICE_STATUS, type InvoiceStatusType } from '../types/invoice.types';
+import {
+  INVOICE_STATUS,
+  INVOICE_STATUS_DB,
+  type InvoiceStatusDbType,
+} from '../types/invoice.types';
 import { NumericSoftDeleteEntity } from 'src/database/base.entity';
 import { InvoiceItem } from './invoice-item.entity';
 import { Customer } from 'src/modules/customers/entities/customers.entity';
@@ -69,10 +73,10 @@ export class Invoice extends NumericSoftDeleteEntity {
   @Column({
     name: 'status',
     type: 'enum',
-    enum: INVOICE_STATUS,
-    default: INVOICE_STATUS.PENDING,
+    enum: INVOICE_STATUS_DB,
+    default: INVOICE_STATUS.ACTIVE,
   })
-  status: InvoiceStatusType;
+  status: InvoiceStatusDbType;
 
   @Column({ name: 'customer_id', type: 'bigint', nullable: true })
   customer_id: number;

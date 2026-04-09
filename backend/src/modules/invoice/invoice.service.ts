@@ -3,7 +3,9 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -14,12 +16,18 @@ import { Customer } from '../customers/entities/customers.entity';
 import { Product } from '../products/entities/product.entity';
 import { InvoiceItem } from './entities/invoice-item.entity';
 import { Invoice } from './entities/invoice.entity';
-import { INVOICE_STATUS, InvoiceStatusType } from './types/invoice.types';
+import {
+  INVOICE_STATUS,
+  INVOICE_STATUS_DB,
+  InvoiceStatusType,
+} from './types/invoice.types';
 import { invoicePaginationConfig } from './pagination/invoice.pagination';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 
 @Injectable()
-export class InvoiceService {
+export class InvoiceService implements OnModuleInit {
+  private readonly logger = new Logger(InvoiceService.name);
+
   constructor(
     @InjectRepository(Invoice)
     private readonly invoiceRepo: Repository<Invoice>,
@@ -32,6 +40,20 @@ export class InvoiceService {
 
     private readonly dataSource: DataSource,
   ) {}
+
+  async onModuleInit() {
+    // Convert legacy statuses to the new model after DB bootstrap.
+    await this.invoiceRepo
+      .createQueryBuilder()
+      .update(Invoice)
+      .set({ status: INVOICE_STATUS.ACTIVE })
+      .where('status IN (:...legacyStatuses)', {
+        legacyStatuses: [INVOICE_STATUS_DB.PENDING, INVOICE_STATUS_DB.PAID],
+      })
+      .execute();
+
+    this.logger.log('Invoice status compatibility migration applied.');
+  }
 
   async createInvoice(createInvoiceDto: CreateInvoiceDto) {
     const existingInvoice = await this.invoiceRepo.findOne({
@@ -164,7 +186,7 @@ export class InvoiceService {
         total_ttc: createInvoiceDto.total_ttc,
         timbre_fiscal: timbreFiscal,
         net_a_payer: netAPayer,
-        status: INVOICE_STATUS.PENDING,
+        status: INVOICE_STATUS.ACTIVE,
         customer,
         items: invoiceItems,
       });

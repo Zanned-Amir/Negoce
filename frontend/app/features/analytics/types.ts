@@ -7,9 +7,8 @@ export interface InvoiceKpis {
   total_invoices: number;
   revenue_ht: number;
   net_a_payer: number;
-  paid: { count: number; amount: number };
-  pending: { count: number; amount: number };
-  cancelled: { count: number };
+  active: { count: number; amount: number };
+  cancelled: { count: number; amount: number };
 }
 
 export interface InvoiceTrendPoint {

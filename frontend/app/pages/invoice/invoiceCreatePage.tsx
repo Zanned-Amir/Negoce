@@ -4,7 +4,10 @@ import { usePublicAppConfig } from "@/features/app-config/hooks";
 import { useCreateInvoice } from "@/features/invoice/hooks";
 import { parsedInvoiceToPayload } from "@/features/invoice/mappers";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type {
+  InvoiceLogoPosition,
+  InvoiceTemplateVariant,
+} from "@/features/invoice/components/InvoiceTemplate";
 import type { InvoiceData } from "@/features/invoice/types";
 import { parseExcelFile } from "@/lib/utils/parseExcel";
 import {
@@ -28,6 +31,7 @@ export default function InvoiceCreatePage() {
   const [printFriendly, setPrintFriendly] = useState(true);
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
+  const [logoPosition, setLogoPosition] = useState<InvoiceLogoPosition>("left");
 
   const navigate = useNavigate();
   const printRef = useRef<HTMLDivElement>(null);
@@ -125,18 +129,43 @@ export default function InvoiceCreatePage() {
             Use Config Defaults
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              setTemplateVariant((prev) =>
-                prev === "classic" ? "minimal" : "classic",
-              )
-            }
-            className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold bg-white/20 text-white hover:bg-white/30 transition"
-          >
-            <CheckSquare size={14} />
-            Template: {templateVariant}
-          </button>
+          <div className="inline-flex items-center gap-1 rounded-md bg-white/20 p-1">
+            {(["classic", "minimal", "modern"] as InvoiceTemplateVariant[]).map(
+              (option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setTemplateVariant(option)}
+                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                    templateVariant === option
+                      ? "bg-white text-[#0f7a8a]"
+                      : "text-white hover:bg-white/20"
+                  }`}
+                >
+                  {option}
+                </button>
+              ),
+            )}
+          </div>
+
+          <div className="inline-flex items-center gap-1 rounded-md bg-white/20 p-1">
+            {(["left", "center", "right"] as InvoiceLogoPosition[]).map(
+              (position) => (
+                <button
+                  key={position}
+                  type="button"
+                  onClick={() => setLogoPosition(position)}
+                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                    logoPosition === position
+                      ? "bg-white text-[#0f7a8a]"
+                      : "text-white hover:bg-white/20"
+                  }`}
+                >
+                  logo {position}
+                </button>
+              ),
+            )}
+          </div>
 
           <button
             type="button"
@@ -224,7 +253,7 @@ export default function InvoiceCreatePage() {
             BL {data.meta.blNum} - {data.items.length} articles - Overwrite:{" "}
             {overwriteExisting ? "Yes" : "No"} - Config Defaults:{" "}
             {useConfigDefaults ? "Yes" : "No"} - Template: {templateVariant} -
-            Print Mode: {printFriendly ? "B/W" : "Color"}
+            Logo: {logoPosition} - Print Mode: {printFriendly ? "B/W" : "Color"}
           </div>
           <div ref={printRef}>
             <InvoiceTemplate
@@ -233,6 +262,7 @@ export default function InvoiceCreatePage() {
               useConfigDefaults={useConfigDefaults}
               variant={templateVariant}
               printFriendly={printFriendly}
+              logoPosition={logoPosition}
             />
           </div>
         </div>

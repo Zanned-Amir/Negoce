@@ -1,6 +1,64 @@
 {
+  "name": "negoce-launcher",
+  "version": "1.0.0",
+  "description": "Negoce Invoice",
+  "author": "Negoce",
+  "main": "electron/main.js",
+  "scripts": {
+    "launcher": "electron .",
+    "make:icon": "node make-icon.js",
+    "build:services": "npm --prefix backend run build && npm --prefix frontend run build",
+    "build:package": "cross-env CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --win --dir",
+    "build": "npm run make:icon && npm run build:services && npm run build:package"
+  },
   "dependencies": {
-    "cors": "^2.8.6",
-    "express": "^5.2.1"
+    "dotenv": "^16.0.0"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.0.0",
+    "sharp": "^0.34.5",
+    "to-ico": "^1.1.5"
+  },
+  "build": {
+    "appId": "com.negoce.launcher",
+    "productName": "Negoce Launcher",
+    "asar": false,
+    "files": [
+      "electron/**/*",
+      "node_modules/**/*",
+      "docker-compose.yml"
+    ],
+    "extraResources": [
+      {
+        "from": "backend",
+        "to": "backend",
+        "filter": [
+          "dist/**/*",
+          ".env",
+          "swagger-info.md",
+          "docker-compose.yml",
+          "node_modules/**/*",
+          "src/i18n/**/*",
+          "src/modules/email/templates/**/*"
+        ]
+      },
+      {
+        "from": "frontend",
+        "to": "frontend",
+        "filter": [
+          "build/**/*",
+          "node_modules/**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "electron/icon.ico",
+      "signAndEditExecutable": false,
+      "signingHashAlgorithms": null,
+      "sign": null
+    }
   }
 }

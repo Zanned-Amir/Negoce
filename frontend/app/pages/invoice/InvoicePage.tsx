@@ -14,8 +14,7 @@ import { FileText, Plus, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 
 const statusTheme: Record<InvoiceStatus, string> = {
-  pending: "bg-amber-100 text-amber-700",
-  paid: "bg-emerald-100 text-emerald-700",
+  active: "bg-emerald-100 text-emerald-700",
   cancelled: "bg-rose-100 text-rose-700",
 };
 
@@ -79,8 +78,7 @@ export default function InvoicePage() {
       label: "Status",
       type: "multi-select",
       options: [
-        { value: "pending", label: "Pending" },
-        { value: "paid", label: "Paid" },
+        { value: "active", label: "Active" },
         { value: "cancelled", label: "Cancelled" },
       ],
       multiOperator: "$in",

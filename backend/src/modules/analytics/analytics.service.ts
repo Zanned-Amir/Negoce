@@ -25,7 +25,12 @@ export class AnalyticsService {
 
   private normalizeStatus(status: string): StatusFilter {
     if (status === 'all') return 'all';
-    if (Object.values(INVOICE_STATUS).includes(status as InvoiceStatusType)) {
+    const allowedStatuses: InvoiceStatusType[] = [
+      INVOICE_STATUS.ACTIVE,
+      INVOICE_STATUS.CANCELLED,
+    ];
+
+    if (allowedStatuses.includes(status as InvoiceStatusType)) {
       return status as InvoiceStatusType;
     }
     return 'all';
@@ -78,23 +83,17 @@ export class AnalyticsService {
       .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'net_a_payer')
       .getRawOne();
 
-    const paidRaw = await this.invoiceRepository
+    const activeRaw = await this.invoiceRepository
       .createQueryBuilder('invoice')
       .select('COUNT(invoice.id)', 'count')
       .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
-      .where('invoice.status = :status', { status: INVOICE_STATUS.PAID })
-      .getRawOne();
-
-    const pendingRaw = await this.invoiceRepository
-      .createQueryBuilder('invoice')
-      .select('COUNT(invoice.id)', 'count')
-      .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
-      .where('invoice.status = :status', { status: INVOICE_STATUS.PENDING })
+      .where('invoice.status = :status', { status: INVOICE_STATUS.ACTIVE })
       .getRawOne();
 
     const cancelledRaw = await this.invoiceRepository
       .createQueryBuilder('invoice')
       .select('COUNT(invoice.id)', 'count')
+      .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
       .where('invoice.status = :status', { status: INVOICE_STATUS.CANCELLED })
       .getRawOne();
 
@@ -102,16 +101,13 @@ export class AnalyticsService {
       total_invoices: Number(totalsRaw?.total_invoices ?? 0),
       revenue_ht: Number(totalsRaw?.revenue_ht ?? 0),
       net_a_payer: Number(totalsRaw?.net_a_payer ?? 0),
-      paid: {
-        count: Number(paidRaw?.count ?? 0),
-        amount: Number(paidRaw?.amount ?? 0),
-      },
-      pending: {
-        count: Number(pendingRaw?.count ?? 0),
-        amount: Number(pendingRaw?.amount ?? 0),
+      active: {
+        count: Number(activeRaw?.count ?? 0),
+        amount: Number(activeRaw?.amount ?? 0),
       },
       cancelled: {
         count: Number(cancelledRaw?.count ?? 0),
+        amount: Number(cancelledRaw?.amount ?? 0),
       },
     };
   }
@@ -179,15 +175,13 @@ export class AnalyticsService {
       distributionRows.map((row) => [row.status as InvoiceStatusType, row]),
     );
 
-    const distribution = [
-      INVOICE_STATUS.PAID,
-      INVOICE_STATUS.PENDING,
-      INVOICE_STATUS.CANCELLED,
-    ].map((invoiceStatus) => ({
-      status: invoiceStatus,
-      count: Number(distributionMap.get(invoiceStatus)?.count ?? 0),
-      amount: Number(distributionMap.get(invoiceStatus)?.amount ?? 0),
-    }));
+    const distribution = [INVOICE_STATUS.ACTIVE, INVOICE_STATUS.CANCELLED].map(
+      (invoiceStatus) => ({
+        status: invoiceStatus,
+        count: Number(distributionMap.get(invoiceStatus)?.count ?? 0),
+        amount: Number(distributionMap.get(invoiceStatus)?.amount ?? 0),
+      }),
+    );
 
     const recentQuery = this.invoiceRepository
       .createQueryBuilder('invoice')

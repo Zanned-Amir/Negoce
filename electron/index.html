@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Negoce Launcher</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", Arial, sans-serif;
+        background: #101417;
+        color: #f4f7f8;
+        user-select: none;
+      }
+      .wrap {
+        padding: 20px;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+      .head img {
+        width: 32px;
+        height: 32px;
+      }
+      .title {
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .sub {
+        font-size: 11px;
+        color: #9db2bb;
+        margin-top: 2px;
+      }
+      .status {
+        background: #171f24;
+        border: 1px solid #2b3b45;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+        font-size: 12px;
+        line-height: 2.2;
+      }
+      .badge {
+        display: inline-block;
+        padding: 1px 9px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 11px;
+        margin-left: 6px;
+      }
+      .online {
+        background: #1e4d2b;
+        color: #4caf7d;
+      }
+      .stopped {
+        background: #2d2020;
+        color: #e57373;
+      }
+      .errored {
+        background: #3b2000;
+        color: #ffb74d;
+      }
+      .partial {
+        background: #2d3b00;
+        color: #c6e048;
+      }
+      .starting {
+        background: #1a3a4a;
+        color: #64b5f6;
+      }
+      .unknown {
+        background: #2a2a2a;
+        color: #aaa;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      button {
+        flex: 1;
+        border: 0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: opacity 0.15s;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      .start {
+        background: #2b8a3e;
+        color: #fff;
+      }
+      .stop {
+        background: #b23a48;
+        color: #fff;
+      }
+      .open {
+        background: #247ba0;
+        color: #fff;
+      }
+      .refresh {
+        background: #2f3d45;
+        color: #d8e3e8;
+      }
+      .quit {
+        background: #5b1f1f;
+        color: #fff;
+      }
+      .logsToggle {
+        background: #1f2a32;
+        color: #d8e3e8;
+      }
+      .logsClear {
+        background: #3a2a2a;
+        color: #ffd2d2;
+      }
+      .logsWrap {
+        overflow: hidden;
+        max-height: 260px;
+        transition: max-height 0.2s ease;
+        border: 1px solid #2b3b45;
+        border-radius: 8px;
+        background: #0e1418;
+        margin-bottom: 8px;
+      }
+      .logsWrap.collapsed {
+        max-height: 0;
+        border-width: 0;
+        margin-bottom: 0;
+      }
+      .logs {
+        margin: 0;
+        height: 240px;
+        overflow: auto;
+        padding: 10px;
+        font-family: Consolas, "Cascadia Mono", monospace;
+        font-size: 11px;
+        line-height: 1.4;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: #c7d2d9;
+      }
+      .msg {
+        font-size: 11px;
+        color: #9db2bb;
+        min-height: 16px;
+        margin-top: 6px;
+        word-break: break-word;
+      }
+      .msg.error {
+        color: #e57373;
+      }
+      .msg.warn {
+        color: #ffb74d;
+      }
+      .spinner {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        border: 2px solid #9db2bb;
+        border-top-color: #fff;
+        border-radius: 50%;
+        animation: spin 0.7s linear infinite;
+        margin-right: 6px;
+        vertical-align: middle;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="head">
+        <img src="./icon.png" alt="logo" />
+        <div>
+          <div class="title">Negoce Launcher</div>
+          <div class="sub">Docker Compose + Node orchestrator</div>
+        </div>
+      </div>
+
+      <div class="status" id="statusBox">
+        Infrastructure: <span class="badge unknown">checking...</span><br />
+        Backend: <span class="badge unknown">checking...</span><br />
+        Frontend: <span class="badge unknown">checking...</span>
+      </div>
+
+      <div class="row">
+        <button class="start" id="startBtn">▶ Start All</button>
+        <button class="stop" id="stopBtn">■ Stop All</button>
+      </div>
+      <div class="row">
+        <button class="open" id="openBtn">↗ Open App (4000)</button>
+        <button class="refresh" id="refreshBtn">⟳ Refresh Status</button>
+      </div>
+      <div class="row">
+        <button class="quit" id="quitBtn">✕ Quit & Stop All</button>
+      </div>
+
+      <div class="row">
+        <button class="logsToggle" id="toggleLogsBtn">▼ Show Logs</button>
+        <button class="logsClear" id="clearLogsBtn">Clear Logs</button>
+      </div>
+      <div class="logsWrap collapsed" id="logsWrap">
+        <pre class="logs" id="logsOutput"></pre>
+      </div>
+
+      <div class="msg" id="msg"></div>
+    </div>
+
+    <script>
+      const { ipcRenderer } = require("electron");
+
+      const statusBox = document.getElementById("statusBox");
+      const msg = document.getElementById("msg");
+      const startBtn = document.getElementById("startBtn");
+      const stopBtn = document.getElementById("stopBtn");
+      const logsWrap = document.getElementById("logsWrap");
+      const logsOutput = document.getElementById("logsOutput");
+      const toggleLogsBtn = document.getElementById("toggleLogsBtn");
+      const clearLogsBtn = document.getElementById("clearLogsBtn");
+
+      const MAX_LOG_LINES = 400;
+      const logLines = [];
+
+      function formatLogLine(entry) {
+        const ts = entry?.timestamp
+          ? new Date(entry.timestamp).toLocaleTimeString()
+          : new Date().toLocaleTimeString();
+        const level = (entry?.level || "info").toUpperCase();
+        const message = entry?.message || "";
+        return `[${ts}] [${level}] ${message}`;
+      }
+
+      function renderLogs() {
+        logsOutput.textContent = logLines.join("\n");
+        logsOutput.scrollTop = logsOutput.scrollHeight;
+      }
+
+      function appendLog(entry) {
+        logLines.push(formatLogLine(entry));
+        if (logLines.length > MAX_LOG_LINES) {
+          logLines.shift();
+        }
+        renderLogs();
+      }
+
+      function setMsg(text, type = "") {
+        msg.innerHTML = text;
+        msg.className = "msg" + (type ? " " + type : "");
+      }
+
+      function setBusy(busy, label = "") {
+        startBtn.disabled = busy;
+        stopBtn.disabled = busy;
+        if (busy && label) setMsg(`<span class="spinner"></span>${label}`);
+      }
+
+      function badgeClass(s) {
+        if (s === "online") return "online";
+        if (s === "stopped") return "stopped";
+        if (s === "errored") return "errored";
+        if (s === "partial") return "partial";
+        if (s === "starting") return "starting";
+        return "unknown";
+      }
+
+      async function refreshStatus() {
+        try {
+          const s = await ipcRenderer.invoke("status");
+          statusBox.innerHTML =
+            `Infrastructure: <span class="badge ${badgeClass(s.infra)}">${s.infra}</span><br/>` +
+            `Backend: <span class="badge ${badgeClass(s.backend)}">${s.backend}</span><br/>` +
+            `Frontend: <span class="badge ${badgeClass(s.frontend)}">${s.frontend}</span>`;
+        } catch (e) {
+          statusBox.textContent = "Could not read status";
+        }
+      }
+
+      // ── Auto-lifecycle ──
+      ipcRenderer.on("auto-starting", () => {
+        setBusy(true, "Starting Docker + services...");
+      });
+
+      ipcRenderer.on("auto-started", async () => {
+        setBusy(false);
+        setMsg("All services started.");
+        await refreshStatus();
+      });
+
+      ipcRenderer.on("auto-error", (_, errMsg) => {
+        setMsg(errMsg, "error");
+        setBusy(false);
+      });
+
+      ipcRenderer.on("stopping", () => {
+        setBusy(true, "Shutting down services...");
+      });
+
+      ipcRenderer.on("background-info", (_event, text) => {
+        setMsg(text, "warn");
+      });
+
+      // ── Manual buttons ──
+      startBtn.addEventListener("click", async () => {
+        setBusy(true, "Starting Docker + backend + frontend...");
+        try {
+          const r = await ipcRenderer.invoke("start-all");
+          if (r.warnings?.length)
+            setMsg("Started with warning: " + r.warnings[0], "warn");
+          else setMsg("Started successfully.");
+        } catch (e) {
+          setMsg(e?.message || String(e), "error");
+        }
+        await refreshStatus();
+        setBusy(false);
+      });
+
+      stopBtn.addEventListener("click", async () => {
+        setBusy(true, "Stopping all services...");
+        try {
+          const r = await ipcRenderer.invoke("stop-all");
+          if (r.warnings?.length)
+            setMsg("Stopped with warning: " + r.warnings[0], "warn");
+          else setMsg("Stopped successfully.");
+        } catch (e) {
+          setMsg(e?.message || String(e), "error");
+        }
+        await refreshStatus();
+        setBusy(false);
+      });
+
+      document.getElementById("openBtn").addEventListener("click", async () => {
+        try {
+          await ipcRenderer.invoke("open-app");
+        } catch (e) {
+          setMsg(e?.message || String(e), "error");
+        }
+      });
+
+      document
+        .getElementById("refreshBtn")
+        .addEventListener("click", refreshStatus);
+
+      document.getElementById("quitBtn").addEventListener("click", async () => {
+        setBusy(true, "Stopping services and quitting...");
+        try {
+          await ipcRenderer.invoke("quit-and-stop");
+        } catch (e) {
+          setMsg(e?.message || String(e), "error");
+          setBusy(false);
+        }
+      });
+
+      toggleLogsBtn.addEventListener("click", () => {
+        const collapsed = logsWrap.classList.toggle("collapsed");
+        toggleLogsBtn.textContent = collapsed ? "▼ Show Logs" : "▲ Hide Logs";
+      });
+
+      clearLogsBtn.addEventListener("click", async () => {
+        try {
+          await ipcRenderer.invoke("clear-logs");
+        } catch (e) {
+          setMsg(e?.message || String(e), "error");
+        }
+        logLines.length = 0;
+        renderLogs();
+      });
+
+      ipcRenderer.on("launcher-log", (_event, entry) => {
+        appendLog(entry);
+      });
+
+      async function loadInitialLogs() {
+        try {
+          const result = await ipcRenderer.invoke("get-logs");
+          if (result?.ok && Array.isArray(result.logs)) {
+            result.logs.forEach(appendLog);
+          }
+        } catch (e) {
+          setMsg(e?.message || String(e), "warn");
+        }
+      }
+
+      // Auto-refresh every 5s
+      loadInitialLogs();
+      refreshStatus();
+      setInterval(refreshStatus, 5000);
+    </script>
+  </body>
+</html>

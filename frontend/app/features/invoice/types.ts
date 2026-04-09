@@ -40,7 +40,7 @@ export interface InvoiceData {
   tvaMap: Record<string, { base: number; tva: number }>;
 }
 
-export type InvoiceStatus = "pending" | "paid" | "cancelled";
+export type InvoiceStatus = "active" | "cancelled";
 
 export interface InvoiceCustomer {
   id: number;

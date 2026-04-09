@@ -143,8 +143,7 @@
       "refresh": "Actualiser"
     },
     "status": {
-      "paid": "Payée",
-      "pending": "En attente",
+      "active": "Active",
       "cancelled": "Annulée"
     },
     "kpi": {
@@ -154,10 +153,10 @@
       "revenueHtSub": "Total hors taxes",
       "netToPay": "Net à payer",
       "netToPaySub": "Incl. taxes et timbre",
-      "paidAmount": "Montant payé",
-      "paidAmountSub": "{{count}} factures payées",
-      "pendingAmount": "Montant en attente",
-      "pendingAmountSub": "{{count}} factures en attente",
+      "activeAmount": "Montant actif",
+      "activeAmountSub": "{{count}} factures actives",
+      "cancelledAmount": "Montant annulé",
+      "cancelledAmountSub": "{{count}} factures annulées",
       "cancelled": "Annulées",
       "cancelledSub": "Factures annulées"
     },
@@ -165,7 +164,7 @@
       "invoicesVsRevenue": "Factures vs Chiffre HT",
       "invoicesVsRevenueSub": "Nombre et total HT par période",
       "statusDistribution": "Répartition des statuts",
-      "statusDistributionSub": "Répartition Payée / En attente / Annulée",
+      "statusDistributionSub": "Répartition Active / Annulée",
       "htVsTva": "HT vs TVA",
       "htVsTvaSub": "Empilé — 12 derniers points",
       "avgInvoiceValue": "Valeur moyenne des factures",

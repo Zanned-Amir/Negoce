@@ -18,7 +18,6 @@ import {
   YAxis,
 } from "recharts";
 import {
-  ArrowDownCircle,
   ArrowUpCircle,
   Ban,
   CircleDollarSign,
@@ -79,8 +78,7 @@ const formatAmount = (value: number) =>
   }).format(value) + " TND";
 
 const statusColors: Record<InvoiceStatus, string> = {
-  paid: "#16a34a",
-  pending: "#d97706",
+  active: "#16a34a",
   cancelled: "#e11d48",
 };
 
@@ -88,8 +86,7 @@ const statusBadgeVariant: Record<
   InvoiceStatus,
   "default" | "secondary" | "destructive" | "outline"
 > = {
-  paid: "default",
-  pending: "secondary",
+  active: "default",
   cancelled: "destructive",
 };
 
@@ -136,8 +133,7 @@ export default function DashboardPage() {
   const [status, setStatus] = useState<AnalyticsStatusFilter>("all");
 
   const statusLabel: Record<InvoiceStatus, string> = {
-    paid: t("dashboard.status.paid"),
-    pending: t("dashboard.status.pending"),
+    active: t("dashboard.status.active"),
     cancelled: t("dashboard.status.cancelled"),
   };
 
@@ -207,11 +203,8 @@ export default function DashboardPage() {
             <ToggleGroupItem value="all" className="text-xs px-3">
               {t("dashboard.filters.all")}
             </ToggleGroupItem>
-            <ToggleGroupItem value="pending" className="text-xs px-3">
-              {t("dashboard.status.pending")}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="paid" className="text-xs px-3">
-              {t("dashboard.status.paid")}
+            <ToggleGroupItem value="active" className="text-xs px-3">
+              {t("dashboard.status.active")}
             </ToggleGroupItem>
             <ToggleGroupItem value="cancelled" className="text-xs px-3">
               {t("dashboard.status.cancelled")}
@@ -256,23 +249,23 @@ export default function DashboardPage() {
         />
         <KpiCard
           icon={ArrowUpCircle}
-          label={t("dashboard.kpi.paidAmount")}
-          value={formatAmount(kpisQuery.data?.paid.amount ?? 0)}
-          sub={t("dashboard.kpi.paidAmountSub", {
-            count: kpisQuery.data?.paid.count ?? 0,
+          label={t("dashboard.kpi.activeAmount")}
+          value={formatAmount(kpisQuery.data?.active.amount ?? 0)}
+          sub={t("dashboard.kpi.activeAmountSub", {
+            count: kpisQuery.data?.active.count ?? 0,
           })}
           loading={kpisQuery.isLoading}
           valueClass="text-emerald-600"
         />
         <KpiCard
-          icon={ArrowDownCircle}
-          label={t("dashboard.kpi.pendingAmount")}
-          value={formatAmount(kpisQuery.data?.pending.amount ?? 0)}
-          sub={t("dashboard.kpi.pendingAmountSub", {
-            count: kpisQuery.data?.pending.count ?? 0,
+          icon={Ban}
+          label={t("dashboard.kpi.cancelledAmount")}
+          value={formatAmount(kpisQuery.data?.cancelled.amount ?? 0)}
+          sub={t("dashboard.kpi.cancelledAmountSub", {
+            count: kpisQuery.data?.cancelled.count ?? 0,
           })}
           loading={kpisQuery.isLoading}
-          valueClass="text-amber-600"
+          valueClass="text-rose-600"
         />
         <KpiCard
           icon={Ban}

@@ -7,7 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type {
+  InvoiceLogoPosition,
+  InvoiceTemplateVariant,
+} from "@/features/invoice/components/InvoiceTemplate";
 import {
   useAppConfig,
   useDeleteAppLogo,
@@ -76,6 +79,7 @@ export default function ConfigPage() {
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
   const [printFriendly, setPrintFriendly] = useState(true);
+  const [logoPosition, setLogoPosition] = useState<InvoiceLogoPosition>("left");
 
   const previewConfig = useMemo<AppConfigData | undefined>(() => {
     if (!configQuery.data) return undefined;
@@ -276,17 +280,44 @@ export default function ConfigPage() {
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>Template Preview</CardTitle>
           <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setTemplateVariant((prev) =>
-                  prev === "classic" ? "minimal" : "classic",
-                )
-              }
-            >
-              Template: {templateVariant}
-            </Button>
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
+              {(
+                ["classic", "minimal", "modern"] as InvoiceTemplateVariant[]
+              ).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => setTemplateVariant(option)}
+                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                    templateVariant === option
+                      ? "bg-slate-800 text-white"
+                      : "text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
+              {(["left", "center", "right"] as InvoiceLogoPosition[]).map(
+                (position) => (
+                  <button
+                    key={position}
+                    type="button"
+                    onClick={() => setLogoPosition(position)}
+                    className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                      logoPosition === position
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    logo {position}
+                  </button>
+                ),
+              )}
+            </div>
+
             <Button
               variant={printFriendly ? "default" : "outline"}
               size="sm"
@@ -316,6 +347,7 @@ export default function ConfigPage() {
               useConfigDefaults
               variant={templateVariant}
               printFriendly={printFriendly}
+              logoPosition={logoPosition}
             />
           </CardContent>
         )}

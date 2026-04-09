@@ -2,7 +2,8 @@ import { fmt, toWords } from "@/lib/utils/numberToWords";
 import type { AppConfigData } from "@/features/app-config/types";
 import type { InvoiceData } from "../types";
 
-export type InvoiceTemplateVariant = "classic" | "minimal";
+export type InvoiceTemplateVariant = "classic" | "minimal" | "modern";
+export type InvoiceLogoPosition = "left" | "center" | "right";
 
 interface Props {
   data: InvoiceData;
@@ -10,6 +11,7 @@ interface Props {
   useConfigDefaults?: boolean;
   variant?: InvoiceTemplateVariant;
   printFriendly?: boolean;
+  logoPosition?: InvoiceLogoPosition;
 }
 
 export default function InvoiceTemplate({
@@ -18,6 +20,7 @@ export default function InvoiceTemplate({
   useConfigDefaults = true,
   variant = "classic",
   printFriendly = false,
+  logoPosition = "left",
 }: Props) {
   const {
     meta,
@@ -50,40 +53,65 @@ export default function InvoiceTemplate({
   const companyLogo = appConfig?.logo_url || null;
 
   const minimal = variant === "minimal";
-  const inkHeading = printFriendly ? "text-black" : "text-[#1a3c5e]";
+  const modern = variant === "modern";
+  const inkHeading = printFriendly
+    ? "text-black"
+    : modern
+      ? "text-[#0f7a8a]"
+      : "text-[#1a3c5e]";
   const inkMuted = printFriendly ? "text-gray-700" : "text-gray-500";
   const inkSoft = printFriendly ? "text-gray-600" : "text-gray-400";
-  const sectionLine = printFriendly ? "border-black" : "border-[#1a3c5e]";
+  const sectionLine = printFriendly
+    ? "border-black"
+    : modern
+      ? "border-[#0f7a8a]"
+      : "border-[#1a3c5e]";
   const tableHead = printFriendly
     ? "bg-black text-white"
-    : minimal
-      ? "bg-gray-700 text-white"
-      : "bg-[#1a3c5e] text-white";
+    : modern
+      ? "bg-[#0f7a8a] text-white"
+      : minimal
+        ? "bg-gray-700 text-white"
+        : "bg-[#1a3c5e] text-white";
   const altRow = printFriendly
     ? "bg-gray-50"
-    : minimal
-      ? "bg-gray-100/70"
-      : "bg-blue-50/40";
+    : modern
+      ? "bg-cyan-50/40"
+      : minimal
+        ? "bg-gray-100/70"
+        : "bg-blue-50/40";
   const totalBand = printFriendly
     ? "bg-black text-white"
-    : minimal
-      ? "bg-gray-800 text-white"
-      : "bg-[#1a3c5e] text-white";
+    : modern
+      ? "bg-[#0f7a8a] text-white"
+      : minimal
+        ? "bg-gray-800 text-white"
+        : "bg-[#1a3c5e] text-white";
+
+  const logoAlignmentClass =
+    logoPosition === "center"
+      ? "justify-center"
+      : logoPosition === "right"
+        ? "justify-end"
+        : "justify-start";
 
   return (
     <div
       id="invoice-print"
-      className="bg-white p-8 shadow-lg text-sm font-sans max-w-4xl mx-auto print:shadow-none print:p-5 print:bg-white print:text-black"
+      className={`bg-white p-8 shadow-lg text-sm font-sans max-w-4xl mx-auto print:shadow-none print:p-5 print:bg-white print:text-black ${modern ? "border border-cyan-100 rounded-xl" : ""}`}
     >
+      {companyLogo && (
+        <div className={`mb-3 flex ${logoAlignmentClass}`}>
+          <img
+            src={companyLogo}
+            alt="Company logo"
+            className="h-16 w-auto object-contain"
+          />
+        </div>
+      )}
+
       <div className="flex justify-between mb-5">
         <div>
-          {companyLogo && (
-            <img
-              src={companyLogo}
-              alt="Company logo"
-              className="h-16 w-auto object-contain mb-2"
-            />
-          )}
           <h1 className={`text-xl font-black leading-tight ${inkHeading}`}>
             {companyName}
           </h1>

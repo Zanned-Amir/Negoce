@@ -143,8 +143,7 @@
       "refresh": "Refresh"
     },
     "status": {
-      "paid": "Paid",
-      "pending": "Pending",
+      "active": "Active",
       "cancelled": "Cancelled"
     },
     "kpi": {
@@ -154,10 +153,10 @@
       "revenueHtSub": "Total before tax",
       "netToPay": "Net to Pay",
       "netToPaySub": "Incl. taxes and stamp",
-      "paidAmount": "Paid Amount",
-      "paidAmountSub": "{{count}} paid invoices",
-      "pendingAmount": "Pending Amount",
-      "pendingAmountSub": "{{count}} pending invoices",
+      "activeAmount": "Active Amount",
+      "activeAmountSub": "{{count}} active invoices",
+      "cancelledAmount": "Cancelled Amount",
+      "cancelledAmountSub": "{{count}} cancelled invoices",
       "cancelled": "Cancelled",
       "cancelledSub": "Cancelled invoices"
     },
@@ -165,7 +164,7 @@
       "invoicesVsRevenue": "Invoices vs Revenue HT",
       "invoicesVsRevenueSub": "Count and total HT per period",
       "statusDistribution": "Status Distribution",
-      "statusDistributionSub": "Paid / Pending / Cancelled split",
+      "statusDistributionSub": "Active / Cancelled split",
       "htVsTva": "HT vs TVA",
       "htVsTvaSub": "Stacked - last 12 data points",
       "avgInvoiceValue": "Average Invoice Value",

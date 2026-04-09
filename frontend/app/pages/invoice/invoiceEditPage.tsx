@@ -3,7 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePublicAppConfig } from "@/features/app-config/hooks";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type {
+  InvoiceLogoPosition,
+  InvoiceTemplateVariant,
+} from "@/features/invoice/components/InvoiceTemplate";
 import {
   useInvoiceDetails,
   useUpdateInvoice,
@@ -16,21 +19,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useReactToPrint } from "react-to-print";
 
-const STATUS_OPTIONS: InvoiceStatus[] = ["pending", "paid", "cancelled"];
+const STATUS_OPTIONS: InvoiceStatus[] = ["active", "cancelled"];
 
 const STATUS_THEME: Record<
   InvoiceStatus,
   { badge: string; button: string; label: string }
 > = {
-  pending: {
-    badge: "bg-amber-100 text-amber-800 border-amber-200",
-    button: "bg-amber-500 hover:bg-amber-600 text-white border-amber-500",
-    label: "Pending",
-  },
-  paid: {
+  active: {
     badge: "bg-emerald-100 text-emerald-800 border-emerald-200",
     button: "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600",
-    label: "Paid",
+    label: "Active",
   },
   cancelled: {
     badge: "bg-rose-100 text-rose-800 border-rose-200",
@@ -55,6 +53,7 @@ export default function InvoiceDetailsPage() {
   const [printFriendly, setPrintFriendly] = useState(true);
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
+  const [logoPosition, setLogoPosition] = useState<InvoiceLogoPosition>("left");
 
   const templateData = useMemo(() => {
     if (!detailsQuery.data) return null;
@@ -120,18 +119,43 @@ export default function InvoiceDetailsPage() {
                   : "Config Defaults: OFF"}
               </Button>
 
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-slate-300 text-slate-700 hover:bg-slate-50"
-                onClick={() =>
-                  setTemplateVariant((prev) =>
-                    prev === "classic" ? "minimal" : "classic",
-                  )
-                }
-              >
-                Template: {templateVariant}
-              </Button>
+              <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
+                {(
+                  ["classic", "minimal", "modern"] as InvoiceTemplateVariant[]
+                ).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setTemplateVariant(option)}
+                    className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                      templateVariant === option
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
+                {(["left", "center", "right"] as InvoiceLogoPosition[]).map(
+                  (position) => (
+                    <button
+                      key={position}
+                      type="button"
+                      onClick={() => setLogoPosition(position)}
+                      className={`rounded px-2 py-1 text-xs font-semibold transition ${
+                        logoPosition === position
+                          ? "bg-slate-800 text-white"
+                          : "text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      logo {position}
+                    </button>
+                  ),
+                )}
+              </div>
 
               <Button
                 size="sm"
@@ -252,6 +276,7 @@ export default function InvoiceDetailsPage() {
                 useConfigDefaults={useConfigDefaults}
                 variant={templateVariant}
                 printFriendly={printFriendly}
+                logoPosition={logoPosition}
               />
             </div>
           )}
