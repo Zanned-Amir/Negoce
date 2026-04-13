@@ -23,6 +23,7 @@ import { JwtRefreshAuthGuard } from './guards/jwt-refresh.guard';
 import { LocalAuthGuard } from './guards/local-auth.guard';
 import { BullModule } from '@nestjs/bullmq';
 import { EMAIL_QUEUE } from '../email/types/email.types';
+import { AuthCron } from './auth.cron';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { EMAIL_QUEUE } from '../email/types/email.types';
     JwtRefreshAuthGuard,
     JwtAuthGuard,
     AuthorizationGuard,
+    AuthCron,
   ],
   exports: [
     AuthService,
