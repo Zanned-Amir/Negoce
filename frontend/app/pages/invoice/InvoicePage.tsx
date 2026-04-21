@@ -96,8 +96,8 @@ export default function InvoicePage() {
       useBtw: true,
     },
     {
-      key: "total_ttc",
-      label: "Total TTC",
+      key: "net_a_payer",
+      label: "Net à payer",
       type: "number-range",
       useBtw: true,
     },
@@ -148,7 +148,7 @@ export default function InvoicePage() {
             {
               key: "customer_name",
               label: "Client",
-              computed: (row) => row.customer?.name ?? "-",
+              computed: (row) => row.customer?.name ?? "",
             },
             {
               key: "status",
@@ -166,8 +166,8 @@ export default function InvoicePage() {
               },
             },
             {
-              key: "total_ttc",
-              label: "Total TTC",
+              key: "net_a_payer",
+              label: "Net à payer",
               sortable: true,
               render: (value) => `${amountFormatter.format(Number(value))} TND`,
             },

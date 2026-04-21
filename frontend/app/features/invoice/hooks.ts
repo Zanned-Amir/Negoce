@@ -17,11 +17,14 @@ import type {
   UpdateInvoicePayload,
 } from "./types";
 
-export function useInvoiceDetails(id?: number) {
+export function useInvoiceDetails(
+  id?: number,
+  options?: { enabled?: boolean },
+) {
   return useQuery({
     queryKey: QUERY_KEYS.invoice.detail(id ?? 0),
     queryFn: () => fetchInvoiceById(id as number),
-    enabled: Number.isFinite(id),
+    enabled: Number.isFinite(id) && options?.enabled !== false,
   });
 }
 

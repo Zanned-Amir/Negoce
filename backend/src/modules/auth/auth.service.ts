@@ -377,7 +377,6 @@ export class AuthService {
           user_id,
           session_id,
         },
-        relations: ['user'],
         lock: { mode: 'pessimistic_write' },
       });
 
@@ -389,7 +388,6 @@ export class AuthService {
         where: { id: user_id },
         withDeleted: true,
         relations: ['roles'],
-        lock: { mode: 'pessimistic_write' },
       });
 
       if (!user) {

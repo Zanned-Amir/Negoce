@@ -4,14 +4,13 @@ import { usePublicAppConfig } from "@/features/app-config/hooks";
 import { useCreateInvoice } from "@/features/invoice/hooks";
 import { parsedInvoiceToPayload } from "@/features/invoice/mappers";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type {
-  InvoiceLogoPosition,
-  InvoiceTemplateVariant,
-} from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceData } from "@/features/invoice/types";
+import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type { InvoiceData, InvoiceMeta } from "@/features/invoice/types";
 import { parseExcelFile } from "@/lib/utils/parseExcel";
 import {
   CheckSquare,
+  ChevronDown,
+  ChevronUp,
   FileSpreadsheet,
   Printer,
   Save,
@@ -20,6 +19,42 @@ import {
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useReactToPrint } from "react-to-print";
+
+const toISODate = (value: string) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+  const parts = raw.split(/[\/.-]/);
+  if (parts.length === 3) {
+    const [day, month, year] = parts;
+    return `${year.padStart(4, "0")}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  return "";
+};
+
+const toDisplayDate = (value: string) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) return raw;
+
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    return `${d}/${m}/${y}`;
+  }
+
+  const parts = raw.split(/[\/.-]/);
+  if (parts.length === 3) {
+    const [day, month, year] = parts;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year.padStart(4, "0")}`;
+  }
+
+  return raw;
+};
 
 export default function InvoiceCreatePage() {
   const [data, setData] = useState<InvoiceData | null>(null);
@@ -31,24 +66,48 @@ export default function InvoiceCreatePage() {
   const [printFriendly, setPrintFriendly] = useState(true);
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
-  const [logoPosition, setLogoPosition] = useState<InvoiceLogoPosition>("left");
+  const [billedToMode, setBilledToMode] = useState<"magasin" | "client">(
+    "magasin",
+  );
+  const [showHeader, setShowHeader] = useState(true);
+  const [showPreview, setShowPreview] = useState(true);
 
+  const originalMagasinRef = useRef<string>("");
   const navigate = useNavigate();
+
+  // ── printRef points to the HIDDEN full-width div, not the preview card ──
   const printRef = useRef<HTMLDivElement>(null);
   const createInvoice = useCreateInvoice();
   const publicConfigQuery = usePublicAppConfig();
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: data ? `Facture-${data.meta.blNum}` : "Facture",
+    documentTitle: data?.meta.blNum ? `Facture-${data.meta.blNum}` : "Facture",
   });
+
+  const handleMetaChange = (patch: Partial<InvoiceMeta>) => {
+    setData((prev) =>
+      prev ? { ...prev, meta: { ...prev.meta, ...patch } } : prev,
+    );
+  };
 
   const loadFile = async (file: File) => {
     setLoading(true);
     setError(null);
     try {
       const parsed = await parseExcelFile(file);
-      setData(parsed);
+      const mode = parsed.meta.magasin ? "magasin" : "client";
+      setBilledToMode(mode);
+      originalMagasinRef.current = parsed.meta.magasin || "";
+
+      setData({
+        ...parsed,
+        meta: {
+          ...parsed.meta,
+          date: toISODate(parsed.meta.date),
+          dueDate: toISODate(parsed.meta.dueDate || ""),
+        },
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erreur inconnue");
     } finally {
@@ -70,16 +129,58 @@ export default function InvoiceCreatePage() {
 
   const submitInvoice = () => {
     if (!data) return;
-    const payload = parsedInvoiceToPayload(data, overwriteExisting);
-    createInvoice.mutate(payload, {
-      onSuccess: (created) => {
-        navigate(`/invoice/${created.id}`);
+
+    const payload = parsedInvoiceToPayload(
+      {
+        ...data,
+        meta: {
+          ...data.meta,
+          date: toISODate(data.meta.date),
+          dueDate: toISODate(data.meta.dueDate || ""),
+        },
       },
+      overwriteExisting,
+    );
+
+    console.log("Submitting invoice with payload:", payload);
+
+    createInvoice.mutate(payload, {
+      onSuccess: (created) => navigate(`/invoice/${created.id}`),
     });
   };
 
+  const billedToValue =
+    billedToMode === "magasin"
+      ? data?.meta.magasin || ""
+      : data?.meta.client || "";
+
+  // Shared invoice data passed to both preview and print target
+  const invoiceDisplayData = data
+    ? {
+        ...data,
+        meta: {
+          ...data.meta,
+          date: toDisplayDate(data.meta.date),
+          dueDate: toDisplayDate(data.meta.dueDate || ""),
+        },
+      }
+    : null;
+
   return (
     <div className="min-h-full bg-[#eef7fa] p-4 md:p-6 space-y-4">
+      {/* ── HIDDEN print target — outside grid, full width, screen:hidden ── */}
+      <div ref={printRef} className="hidden print:block w-full">
+        <InvoiceTemplate
+          data={invoiceDisplayData}
+          appConfig={publicConfigQuery.data}
+          useConfigDefaults={useConfigDefaults}
+          variant={templateVariant}
+          printFriendly={printFriendly}
+          editable={false}
+          billedToMode={billedToMode}
+        />
+      </div>
+
       <PageHeader
         icon={<FileSpreadsheet size={18} />}
         title="Importer une facture"
@@ -91,6 +192,7 @@ export default function InvoiceCreatePage() {
         }
       />
 
+      {/* ── Sticky toolbar ── */}
       <div className="sticky top-0 z-10 bg-[#0f7a8a] text-white px-4 py-3 rounded-xl shadow flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 flex-wrap">
           <label className="flex items-center gap-2 bg-white text-[#0f7a8a] rounded-md px-3 py-1.5 text-sm font-bold cursor-pointer hover:bg-cyan-50 transition">
@@ -112,8 +214,7 @@ export default function InvoiceCreatePage() {
                 : "bg-white/20 text-white hover:bg-white/30"
             }`}
           >
-            <CheckSquare size={14} />
-            Overwrite if BL exists
+            <CheckSquare size={14} /> Overwrite if BL exists
           </button>
 
           <button
@@ -125,8 +226,19 @@ export default function InvoiceCreatePage() {
                 : "bg-white/20 text-white hover:bg-white/30"
             }`}
           >
-            <CheckSquare size={14} />
-            Use Config Defaults
+            <CheckSquare size={14} /> Use Config Defaults
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPrintFriendly((prev) => !prev)}
+            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+              printFriendly
+                ? "bg-slate-200 text-slate-900"
+                : "bg-white/20 text-white hover:bg-white/30"
+            }`}
+          >
+            <CheckSquare size={14} /> B/W Print Mode
           </button>
 
           <div className="inline-flex items-center gap-1 rounded-md bg-white/20 p-1">
@@ -147,38 +259,6 @@ export default function InvoiceCreatePage() {
               ),
             )}
           </div>
-
-          <div className="inline-flex items-center gap-1 rounded-md bg-white/20 p-1">
-            {(["left", "center", "right"] as InvoiceLogoPosition[]).map(
-              (position) => (
-                <button
-                  key={position}
-                  type="button"
-                  onClick={() => setLogoPosition(position)}
-                  className={`rounded px-2 py-1 text-xs font-semibold transition ${
-                    logoPosition === position
-                      ? "bg-white text-[#0f7a8a]"
-                      : "text-white hover:bg-white/20"
-                  }`}
-                >
-                  logo {position}
-                </button>
-              ),
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setPrintFriendly((prev) => !prev)}
-            className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
-              printFriendly
-                ? "bg-slate-200 text-slate-900"
-                : "bg-white/20 text-white hover:bg-white/30"
-            }`}
-          >
-            <CheckSquare size={14} />
-            B/W Print Mode
-          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -202,18 +282,21 @@ export default function InvoiceCreatePage() {
         </div>
       </div>
 
+      {/* ── Error ── */}
       {error && (
         <div className="bg-rose-50 border border-rose-200 text-rose-700 rounded-lg px-4 py-3 text-sm">
           {error}
         </div>
       )}
 
+      {/* ── Loading ── */}
       {loading && (
         <div className="rounded-xl border border-[#d4e4ea] bg-white p-10 text-center text-slate-500">
           Lecture du fichier...
         </div>
       )}
 
+      {/* ── Drop zone ── */}
       {!data && !loading && (
         <div
           className={`border-2 border-dashed rounded-xl p-16 text-center cursor-pointer transition ${
@@ -247,23 +330,213 @@ export default function InvoiceCreatePage() {
         </div>
       )}
 
+      {/* ── Main content ── */}
       {data && !loading && (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#d4e4ea] bg-white px-4 py-3 text-sm text-slate-600">
-            BL {data.meta.blNum} - {data.items.length} articles - Overwrite:{" "}
-            {overwriteExisting ? "Yes" : "No"} - Config Defaults:{" "}
-            {useConfigDefaults ? "Yes" : "No"} - Template: {templateVariant} -
-            Logo: {logoPosition} - Print Mode: {printFriendly ? "B/W" : "Color"}
+            BL {data.meta.blNum} — {data.items.length} articles — Overwrite:{" "}
+            {overwriteExisting ? "Yes" : "No"} — Template: {templateVariant} —
+            Print: {printFriendly ? "B/W" : "Color"}
           </div>
-          <div ref={printRef}>
-            <InvoiceTemplate
-              data={data}
-              appConfig={publicConfigQuery.data}
-              useConfigDefaults={useConfigDefaults}
-              variant={templateVariant}
-              printFriendly={printFriendly}
-              logoPosition={logoPosition}
-            />
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+            {/* ── Editable header panel ── */}
+            <div className="bg-white rounded-xl border border-[#d4e4ea] overflow-hidden h-fit self-start">
+              <button
+                type="button"
+                onClick={() => setShowHeader((prev) => !prev)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50 transition"
+              >
+                <span className="font-bold text-[#0f7a8a]">
+                  En-tête éditable
+                </span>
+                {showHeader ? (
+                  <ChevronUp size={16} className="text-slate-400" />
+                ) : (
+                  <ChevronDown size={16} className="text-slate-400" />
+                )}
+              </button>
+
+              {showHeader && (
+                <div className="px-4 pb-4">
+                  <div className="grid grid-cols-1 gap-3 text-sm">
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        BL N°
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.blNum}
+                        onChange={(e) =>
+                          handleMetaChange({ blNum: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        Date
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        type="date"
+                        value={toISODate(data.meta.date)}
+                        onChange={(e) =>
+                          handleMetaChange({ date: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        Date d'échéance
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        type="date"
+                        value={toISODate(data.meta.dueDate || "")}
+                        onChange={(e) =>
+                          handleMetaChange({ dueDate: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <div className="grid grid-cols-[140px_1fr] items-start gap-2">
+                      <div className="flex flex-col gap-1 pt-1">
+                        <span className="text-slate-600 whitespace-nowrap">
+                          Facture à
+                        </span>
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const restored =
+                                data.meta.magasin ||
+                                originalMagasinRef.current ||
+                                "";
+                              setBilledToMode("magasin");
+                              handleMetaChange({ magasin: restored });
+                            }}
+                            className={`text-[10px] px-2 py-0.5 rounded border transition ${
+                              billedToMode === "magasin"
+                                ? "bg-[#0f7a8a] text-white border-[#0f7a8a]"
+                                : "text-gray-400 border-gray-200 hover:border-[#0f7a8a]"
+                            }`}
+                          >
+                            Magasin
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (data.meta.magasin) {
+                                originalMagasinRef.current = data.meta.magasin;
+                              }
+                              setBilledToMode("client");
+                              if (!data.meta.client) {
+                                handleMetaChange({
+                                  client: data.meta.magasin || "",
+                                });
+                              }
+                            }}
+                            className={`text-[10px] px-2 py-0.5 rounded border transition ${
+                              billedToMode === "client"
+                                ? "bg-[#0f7a8a] text-white border-[#0f7a8a]"
+                                : "text-gray-400 border-gray-200 hover:border-[#0f7a8a]"
+                            }`}
+                          >
+                            Client
+                          </button>
+                        </div>
+                      </div>
+
+                      <input
+                        className="border rounded px-3 py-2 w-full mt-1"
+                        value={billedToValue}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (billedToMode === "magasin") {
+                            originalMagasinRef.current = value;
+                            handleMetaChange({ magasin: value });
+                          } else {
+                            handleMetaChange({ client: value });
+                          }
+                        }}
+                      />
+                    </div>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-500 text-xs whitespace-nowrap">
+                        Nom client (ref)
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full text-slate-500"
+                        value={data.meta.client || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ client: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        Code client
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.codeClient || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ codeClient: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        MF / TVA
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.mf || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ mf: e.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── Invoice preview panel (screen only, NOT the print source) ── */}
+            <div className="bg-white rounded-xl border border-[#d4e4ea] overflow-hidden h-fit self-start">
+              <button
+                type="button"
+                onClick={() => setShowPreview((prev) => !prev)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-slate-50 transition"
+              >
+                <span className="font-bold text-[#0f7a8a]">Aperçu facture</span>
+                {showPreview ? (
+                  <ChevronUp size={16} className="text-slate-400" />
+                ) : (
+                  <ChevronDown size={16} className="text-slate-400" />
+                )}
+              </button>
+
+              {showPreview && (
+                <div className="px-2 pb-4">
+                  <InvoiceTemplate
+                    data={invoiceDisplayData}
+                    appConfig={publicConfigQuery.data}
+                    useConfigDefaults={useConfigDefaults}
+                    variant={templateVariant}
+                    printFriendly={printFriendly}
+                    editable={false}
+                    billedToMode={billedToMode}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

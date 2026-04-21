@@ -2,19 +2,15 @@ import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/lib/types/pagination.types";
 import type {
   CreateInvoicePayload,
-  InvoiceListResponse,
   InvoiceRecord,
   InvoiceStatus,
   UpdateInvoicePayload,
 } from "./types";
 
 export async function fetchInvoices(params: Record<string, unknown>) {
-  const response = await api.get<ApiResponse<InvoiceListResponse>>(
-    "/invoices",
-    {
-      params,
-    },
-  );
+  const response = await api.get<ApiResponse<InvoiceRecord[]>>("/invoices", {
+    params,
+  });
   return response.data.data;
 }
 

@@ -93,6 +93,14 @@ export class CreateInvoiceDto {
   @IsString()
   gouvernorat?: string;
 
+  @IsOptional()
+  @IsString()
+  matricule_fiscale?: string;
+
+  @IsOptional()
+  @IsString()
+  rc?: string;
+
   @IsNumber()
   total_ht: number;
 
@@ -101,6 +109,10 @@ export class CreateInvoiceDto {
 
   @IsNumber()
   total_ttc: number;
+
+  @IsOptional()
+  @IsDateString()
+  date_echeance?: string;
 
   @IsArray()
   @ValidateNested({ each: true })

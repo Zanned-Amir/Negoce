@@ -17,6 +17,7 @@ export interface InvoiceMeta {
   blNum: string;
   date: string;
   client: string;
+  codeClient?: string;
   magasin: string;
   adresse: string;
   phoneNumber?: string;
@@ -26,6 +27,8 @@ export interface InvoiceMeta {
   commercial: string;
   localite: string;
   gouvern: string;
+  declarant?: string;
+  dueDate?: string;
 }
 
 export interface InvoiceData {
@@ -83,42 +86,11 @@ export interface InvoiceRecord {
   timbre_fiscal: number | string;
   net_a_payer: number | string;
   status: InvoiceStatus;
+  date_echeance?: string;
   created_at?: string;
   updated_at?: string;
   customer?: InvoiceCustomer | null;
   items: InvoiceItemRecord[];
-}
-
-export interface InvoiceTotals {
-  count: number;
-  total_ht: number;
-  total_tva: number;
-  total_ttc: number;
-  net_a_payer: number;
-}
-
-export interface InvoiceStatusGroup extends InvoiceTotals {
-  status: InvoiceStatus;
-}
-
-export interface InvoiceListResponse {
-  data: InvoiceRecord[];
-  meta: {
-    itemsPerPage: number;
-    totalItems: number;
-    currentPage: number;
-    totalPages: number;
-    sortBy: [string, "ASC" | "DESC"][];
-  };
-  links: {
-    current: string;
-    first?: string;
-    last?: string;
-    next?: string;
-    previous?: string;
-  };
-  amounts?: InvoiceTotals;
-  grouped_by_status?: InvoiceStatusGroup[];
 }
 
 export interface CreateInvoiceItemPayload {
@@ -149,9 +121,12 @@ export interface CreateInvoicePayload {
   adresse?: string;
   localite?: string;
   gouvernorat?: string;
+  matricule_fiscale?: string;
+  rc?: string;
   total_ht: number;
   total_tva: number;
   total_ttc: number;
+  date_echeance?: string;
   items: CreateInvoiceItemPayload[];
   overwrite_existing?: boolean;
 }
@@ -159,4 +134,16 @@ export interface CreateInvoicePayload {
 export interface UpdateInvoicePayload {
   bl_number?: string;
   date?: string;
+  date_echeance?: string;
+  customer_code?: string;
+  customer_name?: string;
+  magasin?: string;
+  adresse?: string;
+  localite?: string;
+  gouvernorat?: string;
+  matricule_fiscale?: string;
+  rc?: string;
+  commercial?: string;
+  commercial_code?: string;
+  sous_societe?: string;
 }

@@ -15,7 +15,7 @@ export default [
       route("profile", "pages/profile/ProfilePage.tsx"),
       route("invoice", "pages/invoice/InvoicePage.tsx"),
       route("invoice/create", "pages/invoice/invoiceCreatePage.tsx"),
-      route("invoice/:id", "pages/invoice/invoiceEditPage.tsx"),
+      route("invoice/:id", "pages/invoice/invoiceDetailsPage.tsx"),
       route("config", "pages/config/ConfigPage.tsx"),
     ]),
   ]),

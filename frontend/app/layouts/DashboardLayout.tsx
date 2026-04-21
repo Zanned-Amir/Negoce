@@ -31,7 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useLogout, useMe } from "@/features/auth/hooks";
+import { useLogout } from "@/features/auth/hooks";
 import { useAuthStore } from "@/features/auth/store";
 import { cn } from "@/lib/utils";
 
@@ -232,7 +232,6 @@ function SidebarInner({
 export default function DashboardLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const navigate = useNavigate();
-  useMe({ include_roles: true });
   const user = useAuthStore((state) => state.user);
   const logout = useLogout(() => navigate("/auth/login"));
 

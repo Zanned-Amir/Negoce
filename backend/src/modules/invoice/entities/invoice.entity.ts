@@ -78,6 +78,9 @@ export class Invoice extends NumericSoftDeleteEntity {
   })
   status: InvoiceStatusDbType;
 
+  @Column({ name: 'date_echeance', type: 'date', nullable: true })
+  date_echeance: Date | null;
+
   @Column({ name: 'customer_id', type: 'bigint', nullable: true })
   customer_id: number;
 
@@ -87,7 +90,7 @@ export class Invoice extends NumericSoftDeleteEntity {
     onDelete: 'SET NULL',
   })
   @JoinColumn({ name: 'customer_id' })
-  customer: Customer;
+  customer?: Customer | null;
 
   @OneToMany(() => InvoiceItem, (item) => item.invoice, {
     cascade: true,

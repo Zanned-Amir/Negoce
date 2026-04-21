@@ -1,18 +1,41 @@
 import { fmt, toWords } from "@/lib/utils/numberToWords";
 import type { AppConfigData } from "@/features/app-config/types";
-import type { InvoiceData } from "../types";
+import type { InvoiceData, InvoiceMeta } from "../types";
 
 export type InvoiceTemplateVariant = "classic" | "minimal" | "modern";
-export type InvoiceLogoPosition = "left" | "center" | "right";
 
 interface Props {
-  data: InvoiceData;
+  data?: InvoiceData | null;
   appConfig?: AppConfigData;
   useConfigDefaults?: boolean;
   variant?: InvoiceTemplateVariant;
   printFriendly?: boolean;
-  logoPosition?: InvoiceLogoPosition;
+  editable?: boolean;
+  billedToMode?: "magasin" | "client";
+  onMetaChange?: (patch: Partial<InvoiceMeta>) => void;
 }
+
+const extractYearFromDate = (dateStr: string) => {
+  const parts = String(dateStr).match(/(\d{4})/);
+  return parts?.[1] || "";
+};
+
+const normalizeSeq = (seq: string) => {
+  const n = parseInt(seq, 10);
+  if (Number.isNaN(n)) return seq;
+  return String(n).padStart(3, "0");
+};
+
+const formatBlDisplay = (raw: string, dateStr?: string) => {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  const year = extractYearFromDate(dateStr || "");
+  const m = text.match(/^(\d+)-([A-Za-z]+)(\d+)-(\d+)$/i);
+  if (m) return year ? `FA ${year}/${normalizeSeq(m[4])}` : text;
+  const m2 = text.match(/^(\d{4}).*?(\d+)\s*$/i);
+  if (m2) return year ? `FA ${year}/${normalizeSeq(m2[2])}` : text;
+  return year ? `FA ${year} - ${text}` : text;
+};
 
 export default function InvoiceTemplate({
   data,
@@ -20,14 +43,19 @@ export default function InvoiceTemplate({
   useConfigDefaults = true,
   variant = "classic",
   printFriendly = false,
-  logoPosition = "left",
+  editable = false,
+  billedToMode = "magasin",
+  onMetaChange,
 }: Props) {
+  if (!data) return null;
+
   const {
     meta,
     items,
     totalHT,
     totalTVA,
     totalTTC,
+    totalRemise,
     netAPayer,
     timbre,
     tvaMap,
@@ -54,6 +82,7 @@ export default function InvoiceTemplate({
 
   const minimal = variant === "minimal";
   const modern = variant === "modern";
+
   const inkHeading = printFriendly
     ? "text-black"
     : modern
@@ -88,36 +117,125 @@ export default function InvoiceTemplate({
         ? "bg-gray-800 text-white"
         : "bg-[#1a3c5e] text-white";
 
-  const logoAlignmentClass =
-    logoPosition === "center"
-      ? "justify-center"
-      : logoPosition === "right"
-        ? "justify-end"
-        : "justify-start";
+  const columns = [
+    { key: "ref", label: "Réf", align: "text-left", width: 70 },
+    { key: "idx", label: "#", align: "text-center", width: 24 },
+    { key: "design", label: "Désignation", align: "text-left", width: 180 },
+    { key: "qty", label: "Qté", align: "text-right", width: 48 },
+    { key: "puHT", label: "P.U. HT", align: "text-right", width: 62 },
+    { key: "rem", label: "% Rem", align: "text-right", width: 48 },
+    { key: "puNet", label: "Uni Net", align: "text-right", width: 62 },
+    { key: "montHT", label: "Mnt HT", align: "text-right", width: 62 },
+    { key: "tva", label: "TVA %", align: "text-right", width: 44 },
+    { key: "puTTC", label: "Uni TTC", align: "text-right", width: 62 },
+  ] as const;
+
+  const formattedBl = formatBlDisplay(meta.blNum || "", meta.date);
+  const billedToValue = billedToMode === "magasin" ? meta.magasin : meta.client;
+
+  const Field = ({
+    field,
+    value,
+    placeholder = "",
+  }: {
+    field: keyof InvoiceMeta;
+    value: string;
+    placeholder?: string;
+  }) => {
+    if (!editable)
+      return <span className="inline-block w-full">{value || ""}</span>;
+    return (
+      <input
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) =>
+          onMetaChange?.({ [field]: e.target.value } as Partial<InvoiceMeta>)
+        }
+        className="w-full min-w-0 bg-transparent text-right outline-none border-b border-dashed border-gray-300 focus:border-[#0f7a8a]"
+      />
+    );
+  };
+
+  const getRemPct = (item: (typeof items)[number]) => {
+    if (item.taux && item.taux.trim()) {
+      const pct = parseFloat(item.taux.replace("%", "").trim());
+      return Number.isFinite(pct) ? pct : 0;
+    }
+    if (item.remise && Number.isFinite(item.remise)) return item.remise;
+    return 0;
+  };
 
   return (
     <div
       id="invoice-print"
-      className={`bg-white p-8 shadow-lg text-sm font-sans max-w-4xl mx-auto print:shadow-none print:p-5 print:bg-white print:text-black ${modern ? "border border-cyan-100 rounded-xl" : ""}`}
+      className={`bg-white p-8 shadow-lg text-sm font-sans max-w-4xl mx-auto print:shadow-none print:p-5 print:bg-white print:text-black ${
+        modern ? "border border-cyan-100 rounded-xl" : ""
+      }`}
     >
-      {companyLogo && (
-        <div className={`mb-3 flex ${logoAlignmentClass}`}>
-          <img
-            src={companyLogo}
-            alt="Company logo"
-            className="h-16 w-auto object-contain"
-          />
-        </div>
-      )}
+      <style>{`
+        @media print {
+          @page {
+            margin: 18mm 10mm 12mm 10mm;
+          }
 
-      <div className="flex justify-between mb-5">
-        <div>
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+
+          #invoice-print {
+            padding-top: 0 !important;
+          }
+
+          .invoice-totals-wrap {
+            display: grid !important;
+            grid-template-columns: 1fr 1fr !important;
+            gap: 24px !important;
+            align-items: start !important;
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          .invoice-totals-left,
+          .invoice-totals-right {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+
+          .invoice-totals-right {
+            page-break-before: avoid !important;
+          }
+
+          .invoice-totals-wrap table {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+          }
+        }
+      `}</style>
+
+      <div className="relative mb-3 min-h-[170px]">
+        <div className="flex flex-col justify-start pr-[320px]">
+          {companyLogo && (
+            <div className="mb-1 flex h-fit w-fit flex-none justify-start">
+              <img
+                src={companyLogo}
+                alt="Company logo"
+                className="block h-16 max-w-[140px] w-auto object-contain"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).style.display = "none";
+                }}
+              />
+            </div>
+          )}
+
           <h1 className={`text-xl font-black leading-tight ${inkHeading}`}>
             {companyName}
           </h1>
+
           <p className={`text-xs mt-1 ${inkMuted}`}>
             VTE GROS PTS PARFUMERIES ET BEAUT
           </p>
+
           <div className={`text-xs mt-2 leading-relaxed ${inkMuted}`}>
             {companyAddress && (
               <>
@@ -131,151 +249,188 @@ export default function InvoiceTemplate({
                 <br />
               </>
             )}
+            {companyTva && <>MF / TVA : {companyTva}</>}
             {companyPhone && (
               <>
-                GSM : {companyPhone}
                 <br />
+                GSM : {companyPhone}
               </>
             )}
-            {companyTva && <>TVA : {companyTva}</>}
           </div>
         </div>
 
-        <div className="text-right">
-          <div className={`text-2xl font-black ${inkHeading}`}>Facture N°</div>
+        <div className="absolute top-0 right-0 w-[300px] text-right">
+          <div className={`text-xl font-black leading-none ${inkHeading}`}>
+            BL / Facture N°:
+          </div>
+
           <div
-            className={`text-lg font-black mt-1 ${printFriendly ? "text-black" : "text-orange-500"}`}
+            className={`text-lg font-black leading-none mt-0.5 ${
+              printFriendly ? "text-black" : "text-orange-500"
+            }`}
           >
+            {formattedBl}
+          </div>
+
+          <div className="text-[9px] text-gray-400 leading-none mt-0.5">
             {meta.blNum}
           </div>
-          <table className="mt-3 ml-auto text-xs">
-            <tbody>
-              <tr>
-                <td className={`pr-3 text-right ${inkSoft}`}>Date</td>
-                <td className="font-bold">{meta.date}</td>
-              </tr>
-              <tr>
-                <td className={`pr-3 text-right ${inkSoft}`}>Client N°</td>
-                <td className="font-bold">{meta.client}</td>
-              </tr>
-              <tr>
-                <td className={`pr-3 text-right ${inkSoft}`}>Commercial</td>
-                <td className="font-bold">{meta.commercial}</td>
-              </tr>
-            </tbody>
-          </table>
+
+          <div className="mt-3 grid grid-cols-[92px_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs items-center">
+            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+              Date
+            </div>
+            <div className="font-bold text-right tabular-nums">
+              <Field field="date" value={meta.date} placeholder="00/00/0000" />
+            </div>
+
+            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+              Facture à
+            </div>
+            <div className="font-bold text-right">
+              {editable ? (
+                <input
+                  value={billedToValue}
+                  onChange={(e) => {
+                    if (billedToMode === "magasin") {
+                      onMetaChange?.({ magasin: e.target.value });
+                    } else {
+                      onMetaChange?.({ client: e.target.value });
+                    }
+                  }}
+                  className="w-full min-w-0 bg-transparent text-right outline-none border-b border-dashed border-gray-300 focus:border-[#0f7a8a]"
+                />
+              ) : (
+                <span>{billedToValue || "—"}</span>
+              )}
+            </div>
+
+            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+              Code client
+            </div>
+            <div className="font-bold text-right">
+              <Field
+                field="codeClient"
+                value={meta.codeClient || ""}
+                placeholder="Code client"
+              />
+            </div>
+
+            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+              MF / TVA
+            </div>
+            <div className="font-bold text-right">
+              <Field
+                field="mf"
+                value={meta.mf}
+                placeholder="Matricule fiscale"
+              />
+            </div>
+
+            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+              Date d'échéance
+            </div>
+            <div className="font-bold text-right tabular-nums">
+              <Field
+                field="dueDate"
+                value={meta.dueDate || ""}
+                placeholder="00/00/0000"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
       <hr className={`border-t-2 my-3 ${sectionLine}`} />
 
-      <div className="flex gap-4 mb-4">
-        <div className="flex-1 border border-gray-200 rounded-md p-3 text-xs">
-          <div
-            className={`text-[10px] font-bold uppercase tracking-widest mb-1 ${inkHeading}`}
-          >
-            Vendu à
-          </div>
-          <div className="font-semibold">{meta.magasin || meta.client}</div>
-          <div className={inkMuted}>{meta.adresse}</div>
-          <div className={inkMuted}>
-            {meta.localite}
-            {meta.gouvern ? ` — ${meta.gouvern}` : ""}
-          </div>
-        </div>
-
-        <div
-          className={`border border-gray-200 rounded-md p-3 text-xs min-w-50 ${printFriendly ? "bg-white" : "bg-gray-50"}`}
-        >
-          <div
-            className={`text-[10px] font-bold uppercase tracking-widest mb-1 ${inkHeading}`}
-          >
-            Infos BL
-          </div>
-          <div>
-            <span className={`text-[10px] ${inkSoft}`}>BL N° </span>
-            <span className="font-semibold">{meta.blNum}</span>
-          </div>
-          <div>
-            <span className={`text-[10px] ${inkSoft}`}>Date </span>
-            <span className="font-semibold">{meta.date}</span>
-          </div>
-          <div>
-            <span className={`text-[10px] ${inkSoft}`}>Société </span>
-            <span className="font-semibold text-[10px]">{meta.company}</span>
-          </div>
-        </div>
-      </div>
-
-      <p className={`text-center text-xs mb-3 ${inkSoft}`}>PAGE 1</p>
-
       <div className="overflow-x-auto mb-5">
-        <table className="w-full border-collapse text-[11px]">
+        <table
+          className="w-full border-collapse text-[11px]"
+          style={{ tableLayout: "fixed" }}
+        >
+          <colgroup>
+            {columns.map((c) => (
+              <col key={c.key} style={{ width: c.width }} />
+            ))}
+          </colgroup>
           <thead>
             <tr className={tableHead}>
-              <th className="px-2 py-2 text-left">Réf</th>
-              <th className="px-2 py-2 text-center">#</th>
-              <th className="px-2 py-2 text-left">Désignation</th>
-              <th className="px-2 py-2 text-right">Qté</th>
-              <th className="px-2 py-2 text-right">P.U. HT</th>
-              <th className="px-2 py-2 text-right">% REM</th>
-              <th className="px-2 py-2 text-right">Prix Uni Net</th>
-              <th className="px-2 py-2 text-right">Montant HT</th>
-              <th className="px-2 py-2 text-right">TVA %</th>
-              <th className="px-2 py-2 text-right">Prix Uni TTC</th>
+              {columns.map((c) => (
+                <th
+                  key={c.key}
+                  className={`px-2 py-2 ${c.align} whitespace-nowrap`}
+                >
+                  {c.label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {items.map((item, idx) => (
-              <tr
-                key={item.index}
-                className={idx % 2 === 0 ? "bg-white" : altRow}
-              >
-                <td className={`px-2 py-1.5 text-left text-[10px] ${inkMuted}`}>
-                  {item.code}
-                </td>
-                <td className={`px-2 py-1.5 text-center ${inkSoft}`}>
-                  {item.index}
-                </td>
-                <td className="px-2 py-1.5 font-medium min-w-40">
-                  {item.produit}
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(item.qty, 3)}</td>
-                <td className="px-2 py-1.5 text-right">{fmt(item.puHT, 3)}</td>
-                <td className="px-2 py-1.5 text-right">{item.taux}</td>
-                <td className="px-2 py-1.5 text-right">{fmt(item.puHT, 3)}</td>
-                <td className="px-2 py-1.5 text-right font-semibold">
-                  {fmt(item.totalHT || item.puHT * item.qty, 3)}
-                </td>
-                <td className="px-2 py-1.5 text-right">{item.tva}</td>
-                <td
-                  className={`px-2 py-1.5 text-right font-bold ${inkHeading}`}
+            {items.map((item, idx) => {
+              const remisePct = getRemPct(item);
+              const puNetHT = item.puHT * (1 - remisePct / 100);
+              const montantHT = item.totalHT || puNetHT * item.qty;
+              return (
+                <tr
+                  key={item.index}
+                  className={idx % 2 === 0 ? "bg-white" : altRow}
                 >
-                  {fmt(item.puTTC, 3)}
-                </td>
-              </tr>
-            ))}
+                  <td
+                    className={`px-2 py-1.5 text-left text-[10px] truncate ${inkMuted}`}
+                  >
+                    {item.code}
+                  </td>
+                  <td className={`px-2 py-1.5 text-center ${inkSoft}`}>
+                    {item.index}
+                  </td>
+                  <td className="px-2 py-1.5 font-medium truncate">
+                    {item.produit}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">{fmt(item.qty, 0)}</td>
+                  <td className="px-2 py-1.5 text-right">
+                    {fmt(item.puHT, 3)}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">
+                    {remisePct > 0 ? `${remisePct}%` : "0%"}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">{fmt(puNetHT, 3)}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold">
+                    {fmt(montantHT, 3)}
+                  </td>
+                  <td className="px-2 py-1.5 text-right">{item.tva}%</td>
+                  <td
+                    className={`px-2 py-1.5 text-right font-bold ${inkHeading}`}
+                  >
+                    {fmt(item.puTTC, 3)}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      <div className="flex justify-end gap-8">
-        <div className="min-w-70">
+      <div className="invoice-totals-wrap flex justify-end gap-10">
+        <div className="invoice-totals-left min-w-72">
           <table className="w-full border-collapse text-[11px]">
             <thead>
               <tr className="bg-gray-100">
-                <th className="px-2 py-1.5 text-left">Code TVA</th>
-                <th className="px-2 py-1.5 text-right">Base HT</th>
-                <th className="px-2 py-1.5 text-right">Taux TVA</th>
-                <th className="px-2 py-1.5 text-right">Montant TVA</th>
+                <th className="px-2 py-1.5 text-right whitespace-nowrap">
+                  Base HT
+                </th>
+                <th className="px-2 py-1.5 text-right whitespace-nowrap">
+                  Taux TVA
+                </th>
+                <th className="px-2 py-1.5 text-right whitespace-nowrap">
+                  Montant TVA
+                </th>
               </tr>
             </thead>
             <tbody>
               {Object.entries(tvaMap).map(([pct, v]) => (
                 <tr key={pct}>
-                  <td className="px-2 py-1">{pct}</td>
                   <td className="px-2 py-1 text-right">{fmt(v.base)}</td>
-                  <td className="px-2 py-1 text-right">{pct}</td>
+                  <td className="px-2 py-1 text-right">{pct} %</td>
                   <td className="px-2 py-1 text-right">{fmt(v.tva)}</td>
                 </tr>
               ))}
@@ -283,33 +438,33 @@ export default function InvoiceTemplate({
           </table>
         </div>
 
-        <div className="min-w-55">
+        <div className="invoice-totals-right min-w-56">
           <table className="w-full border-collapse text-[12px]">
             <tbody>
               <tr>
-                <td className="px-2 py-1.5">Total HT</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">Total HT</td>
                 <td className="px-2 py-1.5 text-right">{fmt(totalHT)}</td>
               </tr>
               <tr>
-                <td className="px-2 py-1.5">Net HT</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">Remise </td>
+                <td className="px-2 py-1.5 text-right">{fmt(totalRemise)}</td>
+              </tr>
+              <tr>
+                <td className="px-2 py-1.5 whitespace-nowrap">Net HT</td>
                 <td className="px-2 py-1.5 text-right">{fmt(totalHT)}</td>
               </tr>
               <tr>
-                <td className="px-2 py-1.5">Total TVA</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">Total TVA</td>
                 <td className="px-2 py-1.5 text-right">{fmt(totalTVA)}</td>
               </tr>
               <tr>
-                <td className="px-2 py-1.5">Timbre Fiscal</td>
+                <td className="px-2 py-1.5 whitespace-nowrap">Timbre Fiscal</td>
                 <td className="px-2 py-1.5 text-right">{fmt(timbre)}</td>
               </tr>
               <tr className={totalBand}>
-                <td className="px-2 py-2 font-bold">Total TTC</td>
-                <td className="px-2 py-2 text-right font-bold">
-                  {fmt(totalTTC)}
+                <td className="px-2 py-2 font-bold whitespace-nowrap">
+                  NET À PAYER
                 </td>
-              </tr>
-              <tr className={totalBand}>
-                <td className="px-2 py-2 font-bold">NET À PAYER</td>
                 <td className="px-2 py-2 text-right font-bold">
                   {fmt(netAPayer)}
                 </td>

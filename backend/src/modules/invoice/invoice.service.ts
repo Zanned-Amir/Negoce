@@ -31,31 +31,94 @@ export class InvoiceService implements OnModuleInit {
   constructor(
     @InjectRepository(Invoice)
     private readonly invoiceRepo: Repository<Invoice>,
-
     @InjectRepository(Customer)
     private readonly customerRepo: Repository<Customer>,
-
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
-
     private readonly dataSource: DataSource,
   ) {}
 
-  async onModuleInit() {
-    // Convert legacy statuses to the new model after DB bootstrap.
-    await this.invoiceRepo
-      .createQueryBuilder()
-      .update(Invoice)
-      .set({ status: INVOICE_STATUS.ACTIVE })
-      .where('status IN (:...legacyStatuses)', {
-        legacyStatuses: [INVOICE_STATUS_DB.PENDING, INVOICE_STATUS_DB.PAID],
-      })
-      .execute();
+  async onModuleInit() {}
 
-    this.logger.log('Invoice status compatibility migration applied.');
+  private async findOrCreateCustomer(
+    manager: DataSource['manager'],
+    dto: CreateInvoiceDto | UpdateInvoiceDto,
+    invoiceIdForFallback: number,
+    existingCustomer?: Customer | null,
+  ) {
+    const hasCustomerData =
+      dto.customer_code !== undefined ||
+      dto.customer_name !== undefined ||
+      dto.magasin !== undefined ||
+      dto.adresse !== undefined ||
+      dto.localite !== undefined ||
+      dto.gouvernorat !== undefined ||
+      dto.matricule_fiscale !== undefined ||
+      dto.rc !== undefined;
+
+    if (!hasCustomerData && !existingCustomer) return null;
+    if (!hasCustomerData && existingCustomer) return existingCustomer;
+
+    const customer =
+      existingCustomer ??
+      manager.create(Customer, {
+        code: dto.customer_code?.trim() || `CUST-${invoiceIdForFallback}`,
+        name: dto.customer_name?.trim() || '',
+      });
+
+    if (dto.customer_code !== undefined && dto.customer_code.trim()) {
+      customer.code = dto.customer_code.trim();
+    }
+    if (dto.customer_name !== undefined) customer.name = dto.customer_name;
+    if (dto.magasin !== undefined) customer.magasin = dto.magasin;
+    if (dto.adresse !== undefined) customer.adresse = dto.adresse;
+    if (dto.localite !== undefined) customer.localite = dto.localite;
+    if (dto.gouvernorat !== undefined) customer.gouvernorat = dto.gouvernorat;
+    if (dto.matricule_fiscale !== undefined) {
+      customer.matricule_fiscale = dto.matricule_fiscale;
+    }
+    if (dto.rc !== undefined) customer.rc = dto.rc;
+
+    return await this.customerRepo.save(customer);
+  }
+
+  private parseMoneyToMill(value: unknown): number {
+    if (value == null) return 0;
+    const text = String(value)
+      .trim()
+      .replace(/\s/g, '')
+      .replace(/,/g, '.')
+      .replace(/[^\d.-]/g, '');
+    if (!text) return 0;
+    const n = Number(text);
+    return Number.isFinite(n) ? Math.round(n * 1000) : 0;
+  }
+
+  private parseNumber(value: unknown): number {
+    if (value == null) return 0;
+    const text = String(value)
+      .trim()
+      .replace(/\s/g, '')
+      .replace(/,/g, '.')
+      .replace(/[^\d.-]/g, '');
+    if (!text) return 0;
+    const n = Number(text);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  private millToMoney(mill: number): number {
+    return Math.round(mill) / 1000;
+  }
+
+  private roundMill(value: number): number {
+    return Math.round(value);
   }
 
   async createInvoice(createInvoiceDto: CreateInvoiceDto) {
+    this.logger.debug(
+      `Received createInvoiceDto: ${JSON.stringify(createInvoiceDto)}`,
+    );
+
     const existingInvoice = await this.invoiceRepo.findOne({
       where: { bl_number: createInvoiceDto.bl_number },
     });
@@ -73,34 +136,76 @@ export class InvoiceService implements OnModuleInit {
     try {
       const manager = queryRunner.manager;
 
-      let customer = await manager.findOne(Customer, {
-        where: { code: createInvoiceDto.customer_code },
-      });
-
-      if (!customer) {
-        customer = manager.create(Customer, {
-          code: createInvoiceDto.customer_code,
-          name: createInvoiceDto.customer_name,
-          magasin: createInvoiceDto.magasin,
-          adresse: createInvoiceDto.adresse,
-          localite: createInvoiceDto.localite,
-          gouvernorat: createInvoiceDto.gouvernorat,
-        });
-
-        customer = await manager.save(Customer, customer);
-      }
-
-      // if invoice exists and overwrite_existing is true, delete it along with its items before creating the new one
       if (existingInvoice && createInvoiceDto.overwrite_existing) {
         await manager.remove(Invoice, existingInvoice);
       }
 
+      let customer = await manager.findOne(Customer, {
+        where: { code: createInvoiceDto.customer_code },
+      });
+
+      customer = await this.findOrCreateCustomer(
+        manager as any,
+        createInvoiceDto,
+        0,
+        customer,
+      );
+
+      const parseNumber = (value: unknown): number => {
+        if (value == null) return 0;
+        const text = String(value)
+          .trim()
+          .replace(/\s/g, '')
+          .replace(/,/g, '.')
+          .replace(/[^\d.-]/g, '');
+        if (!text) return 0;
+        const n = Number(text);
+        return Number.isFinite(n) ? n : 0;
+      };
+
+      const toMill = (v: number): number => Math.round(v * 1000);
+      const fromMill = (v: number): number => v / 1000;
+
       const invoiceItems: InvoiceItem[] = [];
+      let computedTotalHtMill = 0; // integer — no drift
+      let computedTotalTvaExact = 0; // float accumulation of exact line TVAs — rounded ONCE at the end
 
       for (const itemDto of createInvoiceDto.items) {
         let product = await manager.findOne(Product, {
           where: { code: itemDto.code },
         });
+
+        const qty = parseNumber(itemDto.qty);
+        const puHT = parseNumber(itemDto.pu_ht);
+        const tvaRate = parseNumber(itemDto.tva);
+        const remisePct =
+          typeof itemDto.taux === 'string' && itemDto.taux.trim()
+            ? parseNumber(itemDto.taux.replace('%', '').trim())
+            : parseNumber(itemDto.remise);
+
+        // Use frontend-validated total_ht as source of truth for the line base
+        const sentTotalHT = parseNumber(itemDto.total_ht);
+        const totalHT_mill =
+          sentTotalHT > 0
+            ? toMill(sentTotalHT)
+            : Math.round(toMill(puHT) * (1 - remisePct / 100) * qty);
+
+        // Compute exact (unrounded) TVA for this line — accumulate without rounding
+        // This mirrors the frontend which sums rowTotalHT × rate then rounds once at end
+        const tvaMontantExact = totalHT_mill * (tvaRate / 100);
+
+        // Round per-item TVA only for storing on the InvoiceItem row (display purposes)
+        const tvaMontant_mill_rounded = Math.round(tvaMontantExact);
+        const totalTTC_mill = totalHT_mill + tvaMontant_mill_rounded;
+
+        // Per-unit values for storage
+        const puNetHT_mill = Math.round(toMill(puHT) * (1 - remisePct / 100));
+        const puTTC_mill = Math.round(puNetHT_mill * (1 + tvaRate / 100));
+        const remiseMontant_mill = Math.round(toMill(puHT) * (remisePct / 100));
+
+        // Accumulate HT in integer mills, TVA as exact float (rounded once below)
+        computedTotalHtMill += totalHT_mill;
+        computedTotalTvaExact += tvaMontantExact;
 
         if (!product) {
           product = manager.create(Product, {
@@ -108,72 +213,69 @@ export class InvoiceService implements OnModuleInit {
             name: itemDto.produit,
             brand: itemDto.brand,
             famille: itemDto.famille,
-            pu_ht: itemDto.pu_ht,
-            pu_ttc: itemDto.pu_ttc,
-            tva_rate: itemDto.tva,
+            pu_ht: fromMill(toMill(puHT)),
+            pu_ttc: fromMill(puTTC_mill),
+            tva_rate: tvaRate,
           });
-
           product = await manager.save(Product, product);
         }
-
-        const remisePct =
-          typeof itemDto.taux === 'string'
-            ? Number.parseFloat(itemDto.taux.replace('%', '').trim()) || 0
-            : 0;
 
         const invoiceItem = manager.create(InvoiceItem, {
           product,
           product_code: itemDto.code,
           designation: itemDto.produit,
-          quantity: itemDto.qty,
-          pu_ht: itemDto.pu_ht,
-          pu_ttc: itemDto.pu_ttc,
-          tva_rate: itemDto.tva,
-          tva_montant: Number(itemDto.p_tva) * Number(itemDto.qty),
+          quantity: qty,
+          pu_ht: fromMill(puNetHT_mill),
+          pu_ttc: fromMill(puTTC_mill),
+          tva_rate: tvaRate,
+          tva_montant: fromMill(tvaMontant_mill_rounded),
           remise_pct: remisePct,
-          remise_montant: itemDto.remise,
-          total_ht: itemDto.total_ht,
-          total_ttc: itemDto.total,
+          remise_montant: fromMill(remiseMontant_mill),
+          total_ht: fromMill(totalHT_mill),
+          total_ttc: fromMill(totalTTC_mill),
         });
 
         invoiceItems.push(invoiceItem);
       }
 
-      const computedTotalHt = invoiceItems.reduce(
-        (sum, item) => sum + Number(item.total_ht),
-        0,
+      // Round accumulated TVA ONCE — same as frontend behavior
+      // e.g. 4311.48 × 3 + 8622.96 + ... = 57193.99 → Math.round → 57194 mills = 57.194 ✅
+      const totalTvaMill = Math.round(computedTotalTvaExact);
+
+      const totalHtRounded = fromMill(computedTotalHtMill);
+      const totalTvaRounded = fromMill(totalTvaMill);
+      const totalTtcRounded = fromMill(computedTotalHtMill + totalTvaMill);
+      const timbreFiscal = 1.0;
+      const netAPayer = fromMill(
+        computedTotalHtMill + totalTvaMill + toMill(timbreFiscal),
       );
 
-      const computedTotalTtc = invoiceItems.reduce(
-        (sum, item) => sum + Number(item.total_ttc),
-        0,
+      this.logger.debug(
+        JSON.stringify(
+          {
+            items: invoiceItems.map((i) => ({
+              code: i.product_code,
+              quantity: i.quantity,
+              pu_ht: i.pu_ht,
+              pu_ttc: i.pu_ttc,
+              tva_rate: i.tva_rate,
+              tva_montant: i.tva_montant,
+              remise_pct: i.remise_pct,
+              remise_montant: i.remise_montant,
+              total_ht: i.total_ht,
+              total_ttc: i.total_ttc,
+            })),
+            invoice: {
+              total_ht: totalHtRounded,
+              total_tva: totalTvaRounded,
+              total_ttc: totalTtcRounded,
+              net_a_payer: netAPayer,
+            },
+          },
+          null,
+          2,
+        ),
       );
-
-      const computedTotalTva = invoiceItems.reduce(
-        (sum, item) => sum + Number(item.tva_montant),
-        0,
-      );
-
-      if (Math.abs(computedTotalHt - createInvoiceDto.total_ht) > 0.01) {
-        throw new BadRequestException(
-          `totalHt mismatch: sent ${createInvoiceDto.total_ht}, computed ${computedTotalHt.toFixed(3)}`,
-        );
-      }
-
-      if (Math.abs(computedTotalTtc - createInvoiceDto.total_ttc) > 0.01) {
-        throw new BadRequestException(
-          `totalTtc mismatch: sent ${createInvoiceDto.total_ttc}, computed ${computedTotalTtc.toFixed(3)}`,
-        );
-      }
-
-      if (Math.abs(computedTotalTva - createInvoiceDto.total_tva) > 0.01) {
-        throw new BadRequestException(
-          `totalTva mismatch: sent ${createInvoiceDto.total_tva}, computed ${computedTotalTva.toFixed(3)}`,
-        );
-      }
-
-      const timbreFiscal = 1;
-      const netAPayer = Number(createInvoiceDto.total_ttc) + timbreFiscal;
 
       const invoice = manager.create(Invoice, {
         bl_number: createInvoiceDto.bl_number,
@@ -181,18 +283,20 @@ export class InvoiceService implements OnModuleInit {
         commercial: createInvoiceDto.commercial,
         commercial_code: createInvoiceDto.commercial_code,
         sous_societe: createInvoiceDto.sous_societe,
-        total_ht: createInvoiceDto.total_ht,
-        total_tva: createInvoiceDto.total_tva,
-        total_ttc: createInvoiceDto.total_ttc,
+        total_ht: totalHtRounded,
+        total_tva: totalTvaRounded,
+        total_ttc: totalTtcRounded,
         timbre_fiscal: timbreFiscal,
         net_a_payer: netAPayer,
+        date_echeance: createInvoiceDto.date_echeance
+          ? new Date(createInvoiceDto.date_echeance)
+          : null,
         status: INVOICE_STATUS.ACTIVE,
-        customer,
+        customer: customer ?? null,
         items: invoiceItems,
       });
 
       const savedInvoice = await manager.save(Invoice, invoice);
-
       await queryRunner.commitTransaction();
 
       const createdInvoice = await this.invoiceRepo.findOne({
@@ -211,11 +315,9 @@ export class InvoiceService implements OnModuleInit {
         );
       }
 
-      const is_overwrite =
-        !!existingInvoice && createInvoiceDto.overwrite_existing;
       return {
         ...createdInvoice,
-        message: is_overwrite,
+        message: !!existingInvoice && createInvoiceDto.overwrite_existing,
       };
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -333,15 +435,6 @@ export class InvoiceService implements OnModuleInit {
     return invoice;
   }
 
-  async updateInvoiceStatus(
-    id: number,
-    status: InvoiceStatusType,
-  ): Promise<Invoice> {
-    const invoice = await this.findInvoiceById(id);
-    invoice.status = status;
-    return await this.invoiceRepo.save(invoice);
-  }
-
   async updateInvoice(id: number, dto: UpdateInvoiceDto): Promise<Invoice> {
     const invoice = await this.findInvoiceById(id);
 
@@ -367,8 +460,52 @@ export class InvoiceService implements OnModuleInit {
       }
     }
 
-    if (dto.date) {
+    if (dto.date !== undefined && dto.date !== '') {
       invoice.date = new Date(dto.date);
+    }
+
+    if (dto.date_echeance !== undefined) {
+      invoice.date_echeance = dto.date_echeance
+        ? new Date(dto.date_echeance)
+        : null;
+    }
+
+    if (dto.commercial !== undefined) invoice.commercial = dto.commercial;
+    if (dto.commercial_code !== undefined)
+      invoice.commercial_code = dto.commercial_code;
+    if (dto.sous_societe !== undefined) invoice.sous_societe = dto.sous_societe;
+
+    const hasCustomerData =
+      dto.customer_code !== undefined ||
+      dto.customer_name !== undefined ||
+      dto.magasin !== undefined ||
+      dto.adresse !== undefined ||
+      dto.localite !== undefined ||
+      dto.gouvernorat !== undefined ||
+      dto.matricule_fiscale !== undefined ||
+      dto.rc !== undefined;
+
+    if (hasCustomerData) {
+      const customer = invoice.customer
+        ? invoice.customer
+        : this.customerRepo.create({
+            code: dto.customer_code?.trim() || `CUST-${invoice.id}`,
+            name: dto.customer_name?.trim() || '',
+          });
+
+      if (dto.customer_code !== undefined && dto.customer_code.trim()) {
+        customer.code = dto.customer_code.trim();
+      }
+      if (dto.customer_name !== undefined) customer.name = dto.customer_name;
+      if (dto.magasin !== undefined) customer.magasin = dto.magasin;
+      if (dto.adresse !== undefined) customer.adresse = dto.adresse;
+      if (dto.localite !== undefined) customer.localite = dto.localite;
+      if (dto.gouvernorat !== undefined) customer.gouvernorat = dto.gouvernorat;
+      if (dto.matricule_fiscale !== undefined)
+        customer.matricule_fiscale = dto.matricule_fiscale;
+      if (dto.rc !== undefined) customer.rc = dto.rc;
+
+      invoice.customer = await this.customerRepo.save(customer);
     }
 
     await this.invoiceRepo.save(invoice);
@@ -379,5 +516,15 @@ export class InvoiceService implements OnModuleInit {
   async deleteInvoice(id: number): Promise<void> {
     const invoice = await this.findInvoiceById(id);
     await this.invoiceRepo.remove(invoice);
+  }
+
+  async updateInvoiceStatus(
+    id: number,
+    status: InvoiceStatusType,
+  ): Promise<Invoice> {
+    const invoice = await this.findInvoiceById(id);
+    invoice.status = status;
+    await this.invoiceRepo.save(invoice);
+    return await this.findInvoiceById(id);
   }
 }

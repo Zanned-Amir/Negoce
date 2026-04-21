@@ -2,68 +2,23 @@ import type {
   CreateInvoicePayload,
   InvoiceData,
   InvoiceItemRecord,
+  InvoiceMeta,
   InvoiceRecord,
 } from "./types";
 
-const toIsoDate = (rawDate?: string) => {
-  if (!rawDate) return new Date().toISOString();
-
-  const parsed = new Date(rawDate);
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString();
-  }
-
-  const parts = rawDate
-    .split(/[\/.\-]/)
-    .map((part) => Number.parseInt(part, 10));
-  if (parts.length === 3) {
-    const [a, b, c] = parts;
-    const candidate = new Date(c, (b || 1) - 1, a || 1);
-    if (!Number.isNaN(candidate.getTime())) {
-      return candidate.toISOString();
-    }
-  }
-
-  return new Date().toISOString();
-};
-
-export function parsedInvoiceToPayload(
-  data: InvoiceData,
-  overwriteExisting: boolean,
-): CreateInvoicePayload {
-  return {
-    bl_number: data.meta.blNum,
-    date: toIsoDate(data.meta.date),
-    commercial: data.meta.commercial,
-    sous_societe: data.meta.company,
-    customer_code: data.meta.client || data.meta.magasin || "CLIENT",
-    customer_name: data.meta.client || data.meta.magasin || "Client",
-    magasin: data.meta.magasin,
-    adresse: data.meta.adresse,
-    localite: data.meta.localite,
-    gouvernorat: data.meta.gouvern,
-    total_ht: data.totalHT,
-    total_tva: data.totalTVA,
-    total_ttc: data.totalTTC,
-    items: data.items.map((item) => ({
-      code: item.code,
-      produit: item.produit,
-      qty: item.qty,
-      pu_ht: item.puHT,
-      pu_ttc: item.puTTC,
-      tva: item.tva,
-      p_tva: item.pTva,
-      total: item.total,
-      total_ht: item.totalHT,
-      remise: item.remise,
-      taux: item.taux,
-    })),
-    overwrite_existing: overwriteExisting,
-  };
-}
-
 const toNumber = (value: unknown) => {
-  const parsed = Number(value);
+  if (value == null) return 0;
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+
+  const text = String(value).trim();
+  if (!text) return 0;
+
+  const normalized = text
+    .replace(/\s/g, "")
+    .replace(/,/g, ".")
+    .replace(/[^\d.-]/g, "");
+
+  const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
@@ -77,6 +32,69 @@ const toText = (value: unknown) => {
   return text;
 };
 
+const toISODate = (value: string) => {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+
+  const parts = raw.split(/[\/.-]/);
+  if (parts.length === 3) {
+    const [day, month, year] = parts;
+    return `${year.padStart(4, "0")}-${month.padStart(2, "0")}-${day.padStart(
+      2,
+      "0",
+    )}`;
+  }
+
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  return "";
+};
+
+export function parsedInvoiceToPayload(
+  data: InvoiceData,
+  overwriteExisting: boolean,
+): CreateInvoicePayload {
+  return {
+    bl_number: data.meta.blNum,
+    date: toISODate(data.meta.date),
+    commercial: data.meta.commercial,
+    commercial_code: data.meta.commercial,
+    sous_societe: data.meta.company,
+    customer_code:
+      data.meta.codeClient?.trim() ||
+      data.meta.client?.trim() ||
+      data.meta.magasin?.trim() ||
+      "CLIENT",
+    customer_name:
+      data.meta.client?.trim() || data.meta.magasin?.trim() || "Client",
+    magasin: data.meta.magasin || undefined,
+    adresse: data.meta.adresse || undefined,
+    localite: data.meta.localite || undefined,
+    gouvernorat: data.meta.gouvern || undefined,
+    matricule_fiscale: data.meta.mf || undefined,
+    rc: data.meta.rc || undefined,
+    total_ht: toNumber(data.totalHT),
+    total_tva: toNumber(data.totalTVA),
+    total_ttc: toNumber(data.totalTTC),
+    date_echeance: data.meta.dueDate ? toISODate(data.meta.dueDate) : undefined,
+    items: data.items.map((item) => ({
+      code: item.code,
+      produit: item.produit,
+      qty: toNumber(item.qty),
+      pu_ht: toNumber(item.puHT),
+      pu_ttc: toNumber(item.puTTC),
+      tva: toNumber(item.tva),
+      p_tva: toNumber(item.pTva),
+      total: toNumber(item.total),
+      total_ht: toNumber(item.totalHT),
+      remise: toNumber(item.remise),
+      taux: item.taux,
+    })),
+    overwrite_existing: overwriteExisting,
+  };
+}
+
 const itemRecordToViewItem = (item: InvoiceItemRecord, index: number) => ({
   index: index + 1,
   code: toText(item.product_code),
@@ -88,47 +106,70 @@ const itemRecordToViewItem = (item: InvoiceItemRecord, index: number) => ({
   pTva: toNumber(item.tva_montant),
   total: toNumber(item.total_ttc),
   totalHT: toNumber(item.total_ht),
-  remise: toNumber(item.remise_montant),
+  remise: toNumber(item.remise_pct),
   taux: `${toNumber(item.remise_pct)}%`,
 });
 
 export function invoiceRecordToTemplateData(
-  invoice: InvoiceRecord,
+  record: InvoiceRecord,
 ): InvoiceData {
-  const items = invoice.items.map(itemRecordToViewItem);
+  const customer = record.customer ?? null;
 
-  const tvaMap: Record<string, { base: number; tva: number }> = {};
-  items.forEach((item) => {
-    const key = `${item.tva}%`;
-    if (!tvaMap[key]) {
-      tvaMap[key] = { base: 0, tva: 0 };
-    }
-    tvaMap[key].base += item.totalHT;
-    tvaMap[key].tva += item.pTva;
-  });
+  const meta: InvoiceMeta = {
+    blNum: toText(record.bl_number),
+    date: toISODate(record.date ?? ""),
+    client: toText(customer?.name),
+    codeClient: toText(customer?.code),
+    magasin: toText(customer?.magasin),
+    adresse: toText(customer?.adresse),
+    phoneNumber: toText(customer?.phone_number),
+    mf: toText(customer?.matricule_fiscale),
+    rc: toText(customer?.rc),
+    company: toText(record.sous_societe),
+    commercial: toText(record.commercial),
+    localite: toText(customer?.localite),
+    gouvern: toText(customer?.gouvernorat),
+    declarant: "",
+    dueDate: toISODate(record.date_echeance ?? ""),
+  };
+
+  const items = (record.items ?? []).map(itemRecordToViewItem);
 
   return {
-    meta: {
-      blNum: toText(invoice.bl_number),
-      date: new Date(invoice.date).toLocaleDateString("fr-TN"),
-      client: toText(invoice.customer?.code),
-      magasin: toText(invoice.customer?.magasin ?? invoice.customer?.name),
-      adresse: toText(invoice.customer?.adresse),
-      phoneNumber: toText(invoice.customer?.phone_number),
-      mf: toText(invoice.customer?.matricule_fiscale),
-      rc: toText(invoice.customer?.rc),
-      company: toText(invoice.sous_societe),
-      commercial: toText(invoice.commercial),
-      localite: toText(invoice.customer?.localite),
-      gouvern: toText(invoice.customer?.gouvernorat),
-    },
+    meta,
     items,
-    totalHT: toNumber(invoice.total_ht),
-    totalTVA: toNumber(invoice.total_tva),
-    totalTTC: toNumber(invoice.total_ttc),
-    totalRemise: items.reduce((sum, item) => sum + item.remise, 0),
-    netAPayer: toNumber(invoice.net_a_payer),
-    timbre: toNumber(invoice.timbre_fiscal),
-    tvaMap,
+    totalHT: toNumber(record.total_ht),
+    totalTVA: toNumber(record.total_tva),
+    totalTTC: toNumber(record.total_ttc),
+    totalRemise: 0,
+    netAPayer: toNumber(record.net_a_payer),
+    timbre: toNumber(record.timbre_fiscal),
+    tvaMap: buildTvaMapFromItems(items),
   };
+}
+
+export function buildTvaMapFromItems(
+  items: {
+    tva?: number | string;
+    totalHT?: number | string;
+    pTva?: number | string;
+  }[],
+) {
+  return items.reduce<Record<string, { base: number; tva: number }>>(
+    (acc, item) => {
+      const rate = String(toNumber(item.tva));
+      const base = toNumber(item.totalHT);
+      const tva = toNumber(item.pTva);
+
+      if (!acc[rate]) {
+        acc[rate] = { base: 0, tva: 0 };
+      }
+
+      acc[rate].base += base;
+      acc[rate].tva += tva;
+
+      return acc;
+    },
+    {},
+  );
 }
