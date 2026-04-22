@@ -6,6 +6,14 @@ export class AppConfig extends NumericTimestampedEntity {
   @Column({ type: 'varchar', default: 'My Store' })
   app_name: string;
 
+  @Column({
+    type: 'varchar',
+    nullable: true,
+    default:
+      'Welcome to My Store! We offer a wide range of products to meet all your needs. Shop with us for quality, affordability, and excellent customer service.',
+  })
+  app_description: string;
+
   @Column({ type: 'varchar', nullable: true })
   tva_number: string;
 

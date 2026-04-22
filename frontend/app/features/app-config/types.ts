@@ -1,6 +1,7 @@
 export interface AppConfigData {
   id: number;
   app_name: string;
+  app_description?: string | null;
   tva_number?: string | null;
   email?: string | null;
   phone_number?: string | null;
@@ -11,6 +12,7 @@ export interface AppConfigData {
 
 export interface UpdateAppConfigPayload {
   app_name?: string;
+  app_description?: string;
   tva_number?: string;
   email?: string;
   phone_number?: string;

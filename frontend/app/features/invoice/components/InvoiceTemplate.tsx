@@ -79,6 +79,9 @@ export default function InvoiceTemplate({
       : meta.mf || appConfig?.tva_number || "";
 
   const companyLogo = appConfig?.logo_url || null;
+  const companyDescription =
+    (useConfigDefaults && appConfig?.app_description) ||
+    "VTE GROS PTS PARFUMERIES ET BEAUT";
 
   const minimal = variant === "minimal";
   const modern = variant === "modern";
@@ -133,6 +136,12 @@ export default function InvoiceTemplate({
   const formattedBl = formatBlDisplay(meta.blNum || "", meta.date);
   const billedToValue = billedToMode === "magasin" ? meta.magasin : meta.client;
 
+  const headingColor = printFriendly
+    ? "#000000"
+    : modern
+      ? "#0f7a8a"
+      : "#1a3c5e";
+
   const Field = ({
     field,
     value,
@@ -175,7 +184,8 @@ export default function InvoiceTemplate({
       <style>{`
         @media print {
           @page {
-            margin: 18mm 10mm 12mm 10mm;
+            size: A4;
+            margin: 16mm 8mm 10mm 8mm;
           }
 
           html, body {
@@ -185,6 +195,11 @@ export default function InvoiceTemplate({
 
           #invoice-print {
             padding-top: 0 !important;
+          }
+
+          body {
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
           }
 
           .invoice-totals-wrap {
@@ -213,8 +228,56 @@ export default function InvoiceTemplate({
         }
       `}</style>
 
+      {/* ── Repeated BL bar on every printed page (position:fixed repeats in print) ── */}
+      <div
+        className="hidden print:block"
+        style={{
+          position: "fixed",
+          top: 0,
+          left: 0,
+          right: 0,
+          zIndex: 9999,
+          backgroundColor: "white",
+          borderBottom: "1px solid #e5e7eb",
+          padding: "3px 8mm",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: "9px",
+            color: "#6b7280",
+          }}
+        >
+          <span style={{ fontWeight: 700, color: headingColor }}>
+            {companyName}
+          </span>
+          <span>
+            BL / Facture N°&nbsp;
+            <strong style={{ color: printFriendly ? "#000" : "#f97316" }}>
+              {formattedBl}
+            </strong>
+            &nbsp;·&nbsp;
+            <span style={{ color: "#9ca3af" }}>{meta.blNum}</span>
+          </span>
+          <span>{meta.dueDate ? `Échéance : ${meta.dueDate}` : "\u00A0"}</span>
+        </div>
+      </div>
+
+      {/* ── Print-only first-page due-date bar ── */}
+      <div className="hidden print:flex justify-between items-center text-[10px] text-gray-500 mb-2 border-b border-gray-200 pb-1">
+        <span>
+          {meta.dueDate ? `Date d'échéance : ${meta.dueDate}` : "\u00A0"}
+        </span>
+        <span className="text-gray-400">{meta.blNum}</span>
+      </div>
+
+      {/* ── Header ── */}
       <div className="relative mb-3 min-h-[170px]">
-        <div className="flex flex-col justify-start pr-[320px]">
+        {/* LEFT: company block */}
+        <div className="flex flex-col justify-start pr-[280px]">
           {companyLogo && (
             <div className="mb-1 flex h-fit w-fit flex-none justify-start">
               <img
@@ -228,15 +291,20 @@ export default function InvoiceTemplate({
             </div>
           )}
 
-          <h1 className={`text-xl font-black leading-tight ${inkHeading}`}>
+          <h1 className={`text-xl font-semibold leading-tight ${inkHeading}`}>
             {companyName}
           </h1>
 
-          <p className={`text-xs mt-1 ${inkMuted}`}>
-            VTE GROS PTS PARFUMERIES ET BEAUT
+          {/* ── Description: respects newlines entered in config ── */}
+          <p
+            className={`text-xs mt-1 whitespace-pre-wrap break-words ${inkMuted}`}
+          >
+            {companyDescription}
           </p>
 
-          <div className={`text-xs mt-2 leading-relaxed ${inkMuted}`}>
+          <div
+            className={`text-xs mt-2 leading-relaxed break-words whitespace-normal ${inkMuted}`}
+          >
             {companyAddress && (
               <>
                 {companyAddress}
@@ -259,13 +327,14 @@ export default function InvoiceTemplate({
           </div>
         </div>
 
-        <div className="absolute top-0 right-0 w-[300px] text-right">
-          <div className={`text-xl font-black leading-none ${inkHeading}`}>
-            BL / Facture N°:
+        {/* RIGHT: invoice meta */}
+        <div className="absolute top-0 right-0 w-[260px] text-right">
+          <div className={`text-xl font-semibold leading-none ${inkHeading}`}>
+            BL / Facture N°
           </div>
 
           <div
-            className={`text-lg font-black leading-none mt-0.5 ${
+            className={`text-lg font-semibold leading-none mt-0.5 ${
               printFriendly ? "text-black" : "text-orange-500"
             }`}
           >
@@ -276,18 +345,11 @@ export default function InvoiceTemplate({
             {meta.blNum}
           </div>
 
-          <div className="mt-3 grid grid-cols-[92px_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs items-center">
-            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
-              Date
-            </div>
-            <div className="font-bold text-right tabular-nums">
-              <Field field="date" value={meta.date} placeholder="00/00/0000" />
-            </div>
-
-            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+          <div className="mt-3 grid grid-cols-[110px_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs items-start">
+            <div className={`text-left ${inkSoft} whitespace-nowrap pt-0.5`}>
               Facture à
             </div>
-            <div className="font-bold text-right">
+            <div className="font-bold text-right break-words">
               {editable ? (
                 <input
                   value={billedToValue}
@@ -305,10 +367,21 @@ export default function InvoiceTemplate({
               )}
             </div>
 
-            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+            <div className={`text-left ${inkSoft} whitespace-nowrap pt-0.5`}>
+              addresse
+            </div>
+            <div className="font-bold text-right break-words">
+              <Field
+                field="adresse"
+                value={meta.adresse || ""}
+                placeholder="Addresse client"
+              />
+            </div>
+
+            <div className={`text-left ${inkSoft} whitespace-nowrap pt-0.5`}>
               Code client
             </div>
-            <div className="font-bold text-right">
+            <div className="font-bold text-right break-words">
               <Field
                 field="codeClient"
                 value={meta.codeClient || ""}
@@ -316,10 +389,10 @@ export default function InvoiceTemplate({
               />
             </div>
 
-            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+            <div className={`text-left ${inkSoft} whitespace-nowrap pt-0.5`}>
               MF / TVA
             </div>
-            <div className="font-bold text-right">
+            <div className="font-bold text-right break-words">
               <Field
                 field="mf"
                 value={meta.mf}
@@ -327,10 +400,10 @@ export default function InvoiceTemplate({
               />
             </div>
 
-            <div className={`text-right ${inkSoft} whitespace-nowrap`}>
+            <div className={`text-left ${inkSoft} whitespace-nowrap pt-0.5`}>
               Date d'échéance
             </div>
-            <div className="font-bold text-right tabular-nums">
+            <div className="font-bold text-right tabular-nums break-words">
               <Field
                 field="dueDate"
                 value={meta.dueDate || ""}
@@ -343,6 +416,7 @@ export default function InvoiceTemplate({
 
       <hr className={`border-t-2 my-3 ${sectionLine}`} />
 
+      {/* ── Items table ── */}
       <div className="overflow-x-auto mb-5">
         <table
           className="w-full border-collapse text-[11px]"
@@ -386,11 +460,13 @@ export default function InvoiceTemplate({
                   <td className="px-2 py-1.5 font-medium truncate">
                     {item.produit}
                   </td>
-                  <td className="px-2 py-1.5 text-right">{fmt(item.qty, 0)}</td>
+                  <td className="px-2 py-1.5 text-right font-semibold text-slate-800">
+                    {fmt(item.qty, 0)}
+                  </td>
                   <td className="px-2 py-1.5 text-right">
                     {fmt(item.puHT, 3)}
                   </td>
-                  <td className="px-2 py-1.5 text-right">
+                  <td className="px-2 py-1.5 text-right font-semibold text-slate-800">
                     {remisePct > 0 ? `${remisePct}%` : "0%"}
                   </td>
                   <td className="px-2 py-1.5 text-right">{fmt(puNetHT, 3)}</td>
@@ -410,6 +486,7 @@ export default function InvoiceTemplate({
         </table>
       </div>
 
+      {/* ── Totals ── */}
       <div className="invoice-totals-wrap flex justify-end gap-10">
         <div className="invoice-totals-left min-w-72">
           <table className="w-full border-collapse text-[11px]">
@@ -446,7 +523,7 @@ export default function InvoiceTemplate({
                 <td className="px-2 py-1.5 text-right">{fmt(totalHT)}</td>
               </tr>
               <tr>
-                <td className="px-2 py-1.5 whitespace-nowrap">Remise </td>
+                <td className="px-2 py-1.5 whitespace-nowrap">Remise</td>
                 <td className="px-2 py-1.5 text-right">{fmt(totalRemise)}</td>
               </tr>
               <tr>
@@ -474,6 +551,7 @@ export default function InvoiceTemplate({
         </div>
       </div>
 
+      {/* ── Footer ── */}
       <div
         className={`mt-5 border-t border-gray-200 pt-4 text-center text-[11px] italic ${inkMuted}`}
       >

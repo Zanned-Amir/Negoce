@@ -7,10 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type {
-  InvoiceLogoPosition,
-  InvoiceTemplateVariant,
-} from "@/features/invoice/components/InvoiceTemplate";
+import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
 import {
   useAppConfig,
   useDeleteAppLogo,
@@ -33,6 +30,10 @@ const PREVIEW_INVOICE_DATA: InvoiceData = {
     commercial: "Commercial Preview",
     localite: "Djerba",
     gouvern: "Medenine",
+    codeClient: "CLI-001",
+    dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(
+      "fr-TN",
+    ),
   },
   items: [
     {
@@ -69,6 +70,7 @@ export default function ConfigPage() {
 
   const [form, setForm] = useState({
     app_name: "",
+    app_description: "",
     tva_number: "",
     email: "",
     phone_number: "",
@@ -79,7 +81,6 @@ export default function ConfigPage() {
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
   const [printFriendly, setPrintFriendly] = useState(true);
-  const [logoPosition, setLogoPosition] = useState<InvoiceLogoPosition>("left");
 
   const previewConfig = useMemo<AppConfigData | undefined>(() => {
     if (!configQuery.data) return undefined;
@@ -100,6 +101,8 @@ export default function ConfigPage() {
 
     setForm({
       app_name: configQuery.data.app_name ?? "",
+      app_description: configQuery.data.app_description ?? "",
+
       tva_number: configQuery.data.tva_number ?? "",
       email: configQuery.data.email ?? "",
       phone_number: configQuery.data.phone_number ?? "",
@@ -111,6 +114,7 @@ export default function ConfigPage() {
   const saveConfig = () => {
     updateConfig.mutate({
       app_name: form.app_name,
+      app_description: form.app_description,
       tva_number: form.tva_number,
       email: form.email,
       phone_number: form.phone_number,
@@ -140,6 +144,20 @@ export default function ConfigPage() {
                 value={form.app_name}
                 onChange={(event) =>
                   setForm((prev) => ({ ...prev, app_name: event.target.value }))
+                }
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="app_description">Company Description</Label>
+              <Input
+                id="app_description"
+                value={form.app_description}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    app_description: event.target.value,
+                  }))
                 }
               />
             </div>
@@ -299,25 +317,6 @@ export default function ConfigPage() {
               ))}
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
-              {(["left", "center", "right"] as InvoiceLogoPosition[]).map(
-                (position) => (
-                  <button
-                    key={position}
-                    type="button"
-                    onClick={() => setLogoPosition(position)}
-                    className={`rounded px-2 py-1 text-xs font-semibold transition ${
-                      logoPosition === position
-                        ? "bg-slate-800 text-white"
-                        : "text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    logo {position}
-                  </button>
-                ),
-              )}
-            </div>
-
             <Button
               variant={printFriendly ? "default" : "outline"}
               size="sm"
@@ -347,7 +346,6 @@ export default function ConfigPage() {
               useConfigDefaults
               variant={templateVariant}
               printFriendly={printFriendly}
-              logoPosition={logoPosition}
             />
           </CardContent>
         )}

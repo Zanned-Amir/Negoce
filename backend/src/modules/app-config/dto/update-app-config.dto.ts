@@ -7,6 +7,10 @@ export class UpdateAppConfigDto {
 
   @IsOptional()
   @IsString()
+  app_description: string;
+
+  @IsOptional()
+  @IsString()
   tva_number?: string;
 
   @IsOptional()

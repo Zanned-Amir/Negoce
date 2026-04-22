@@ -97,6 +97,7 @@ export class AppConfigService implements OnModuleInit {
       email,
       phone_number,
       adresse,
+      app_description,
     } = this.config;
 
     const logo = await this.fileRefRepository.findOne({
@@ -112,6 +113,7 @@ export class AppConfigService implements OnModuleInit {
 
     return {
       app_name,
+      app_description,
       tva_number,
       email,
       phone_number,
