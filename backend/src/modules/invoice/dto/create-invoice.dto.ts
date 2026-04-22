@@ -114,6 +114,14 @@ export class CreateInvoiceDto {
   @IsDateString()
   date_echeance?: string;
 
+  @IsOptional()
+  @IsString()
+  commercial_gsm?: string;
+
+  @IsOptional()
+  @IsString()
+  v_matricule?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateInvoiceItemDto)

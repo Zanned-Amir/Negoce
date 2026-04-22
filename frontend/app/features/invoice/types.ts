@@ -25,6 +25,8 @@ export interface InvoiceMeta {
   rc: string;
   company: string;
   commercial: string;
+  commercial_gsm?: string; // ← new
+  v_matricule?: string; // ← new
   localite: string;
   gouvern: string;
   declarant?: string;
@@ -79,6 +81,8 @@ export interface InvoiceRecord {
   date: string;
   commercial?: string;
   commercial_code?: string;
+  commercial_gsm?: string; // ← new
+  v_matricule?: string; // ← new
   sous_societe?: string;
   total_ht: number | string;
   total_tva: number | string;
@@ -114,6 +118,8 @@ export interface CreateInvoicePayload {
   date: string;
   commercial?: string;
   commercial_code?: string;
+  commercial_gsm?: string; // ← new
+  v_matricule?: string; // ← new
   sous_societe?: string;
   customer_code: string;
   customer_name: string;
@@ -145,5 +151,7 @@ export interface UpdateInvoicePayload {
   rc?: string;
   commercial?: string;
   commercial_code?: string;
+  commercial_gsm?: string; // ← new
+  v_matricule?: string; // ← new
   sous_societe?: string;
 }

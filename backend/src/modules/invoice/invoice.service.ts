@@ -82,43 +82,7 @@ export class InvoiceService implements OnModuleInit {
     return await this.customerRepo.save(customer);
   }
 
-  private parseMoneyToMill(value: unknown): number {
-    if (value == null) return 0;
-    const text = String(value)
-      .trim()
-      .replace(/\s/g, '')
-      .replace(/,/g, '.')
-      .replace(/[^\d.-]/g, '');
-    if (!text) return 0;
-    const n = Number(text);
-    return Number.isFinite(n) ? Math.round(n * 1000) : 0;
-  }
-
-  private parseNumber(value: unknown): number {
-    if (value == null) return 0;
-    const text = String(value)
-      .trim()
-      .replace(/\s/g, '')
-      .replace(/,/g, '.')
-      .replace(/[^\d.-]/g, '');
-    if (!text) return 0;
-    const n = Number(text);
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  private millToMoney(mill: number): number {
-    return Math.round(mill) / 1000;
-  }
-
-  private roundMill(value: number): number {
-    return Math.round(value);
-  }
-
   async createInvoice(createInvoiceDto: CreateInvoiceDto) {
-    this.logger.debug(
-      `Received createInvoiceDto: ${JSON.stringify(createInvoiceDto)}`,
-    );
-
     const existingInvoice = await this.invoiceRepo.findOne({
       where: { bl_number: createInvoiceDto.bl_number },
     });
@@ -250,33 +214,6 @@ export class InvoiceService implements OnModuleInit {
         computedTotalHtMill + totalTvaMill + toMill(timbreFiscal),
       );
 
-      this.logger.debug(
-        JSON.stringify(
-          {
-            items: invoiceItems.map((i) => ({
-              code: i.product_code,
-              quantity: i.quantity,
-              pu_ht: i.pu_ht,
-              pu_ttc: i.pu_ttc,
-              tva_rate: i.tva_rate,
-              tva_montant: i.tva_montant,
-              remise_pct: i.remise_pct,
-              remise_montant: i.remise_montant,
-              total_ht: i.total_ht,
-              total_ttc: i.total_ttc,
-            })),
-            invoice: {
-              total_ht: totalHtRounded,
-              total_tva: totalTvaRounded,
-              total_ttc: totalTtcRounded,
-              net_a_payer: netAPayer,
-            },
-          },
-          null,
-          2,
-        ),
-      );
-
       const invoice = manager.create(Invoice, {
         bl_number: createInvoiceDto.bl_number,
         date: new Date(createInvoiceDto.date),
@@ -291,6 +228,8 @@ export class InvoiceService implements OnModuleInit {
         date_echeance: createInvoiceDto.date_echeance
           ? new Date(createInvoiceDto.date_echeance)
           : null,
+        commercial_gsm: createInvoiceDto.commercial_gsm,
+        v_matricule: createInvoiceDto.v_matricule,
         status: INVOICE_STATUS.ACTIVE,
         customer: customer ?? null,
         items: invoiceItems,
@@ -504,6 +443,10 @@ export class InvoiceService implements OnModuleInit {
       if (dto.matricule_fiscale !== undefined)
         customer.matricule_fiscale = dto.matricule_fiscale;
       if (dto.rc !== undefined) customer.rc = dto.rc;
+
+      if (dto.commercial_gsm !== undefined)
+        invoice.commercial_gsm = dto.commercial_gsm;
+      if (dto.v_matricule !== undefined) invoice.v_matricule = dto.v_matricule;
 
       invoice.customer = await this.customerRepo.save(customer);
     }

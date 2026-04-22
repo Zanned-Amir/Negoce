@@ -84,6 +84,12 @@ export class Invoice extends NumericSoftDeleteEntity {
   @Column({ name: 'customer_id', type: 'bigint', nullable: true })
   customer_id: number;
 
+  @Column({ name: 'commercial_gsm', nullable: true })
+  commercial_gsm: string;
+
+  @Column({ name: 'v_matricule', nullable: true })
+  v_matricule: string;
+
   @ManyToOne(() => Customer, (customer) => customer.invoices, {
     eager: false,
     nullable: true,

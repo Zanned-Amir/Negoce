@@ -60,6 +60,8 @@ export function parsedInvoiceToPayload(
     date: toISODate(data.meta.date),
     commercial: data.meta.commercial,
     commercial_code: data.meta.commercial,
+    commercial_gsm: data.meta.commercial_gsm || undefined, // ✅
+    v_matricule: data.meta.v_matricule || undefined, // ✅
     sous_societe: data.meta.company,
     customer_code:
       data.meta.codeClient?.trim() ||
@@ -127,6 +129,8 @@ export function invoiceRecordToTemplateData(
     rc: toText(customer?.rc),
     company: toText(record.sous_societe),
     commercial: toText(record.commercial),
+    commercial_gsm: toText(record.commercial_gsm), // ✅
+    v_matricule: toText(record.v_matricule), // ✅
     localite: toText(customer?.localite),
     gouvern: toText(customer?.gouvernorat),
     declarant: "",

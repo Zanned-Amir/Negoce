@@ -389,7 +389,7 @@ export default function InvoiceCreatePage() {
 
                     <label className="grid grid-cols-[140px_1fr] items-center gap-2">
                       <span className="text-slate-600 whitespace-nowrap">
-                        Date d'échéance
+                        Date Echéance
                       </span>
                       <input
                         className="border rounded px-3 py-2 w-full"
@@ -513,6 +513,45 @@ export default function InvoiceCreatePage() {
                         value={data.meta.adresse || ""}
                         onChange={(e) =>
                           handleMetaChange({ adresse: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        Commercial
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.commercial || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ commercial: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        GSM Commercial
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.commercial_gsm || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ commercial_gsm: e.target.value })
+                        }
+                      />
+                    </label>
+
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        Matricule de voiture
+                      </span>
+                      <input
+                        className="border rounded px-3 py-2 w-full"
+                        value={data.meta.v_matricule || ""}
+                        onChange={(e) =>
+                          handleMetaChange({ v_matricule: e.target.value })
                         }
                       />
                     </label>
