@@ -182,7 +182,7 @@ export function DataTableFilters({
   return (
     <div className="flex items-center gap-2 flex-wrap">
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger>
+        <PopoverTrigger asChild>
           <Button variant="outline" size="sm" className="gap-2" type="button">
             <SlidersHorizontal className="h-4 w-4" />
             {t("common.filters")}

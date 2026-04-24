@@ -103,7 +103,7 @@ import { ScheduleModule } from '@nestjs/schedule';
             configService.getOrThrow<string>('NODE_ENV') !== 'production',
           ssl:
             configService.getOrThrow<string>('NODE_ENV') === 'production'
-              ? { rejectUnauthorized: false }
+              ? false
               : false,
           cache: {
             type: 'ioredis',

@@ -39,6 +39,8 @@ const formatBlDisplay = (raw: string, dateStr?: string) => {
   return year ? `FA ${year} - ${text}` : text;
 };
 
+const MIN_ROWS = 20;
+
 export default function InvoiceTemplate({
   data,
   appConfig,
@@ -85,7 +87,6 @@ export default function InvoiceTemplate({
     (useConfigDefaults && appConfig?.app_description) ||
     "VTE GROS PTS PARFUMERIES ET BEAUT";
 
-  const minimal = variant === "minimal";
   const modern = variant === "modern";
 
   const inkHeading = printFriendly
@@ -97,51 +98,46 @@ export default function InvoiceTemplate({
   const inkSoft = printFriendly ? "text-gray-600" : "text-gray-400";
 
   const tableHead = printFriendly
-    ? "bg-gray-400 text-gray-900"
+    ? "bg-gray-300 text-gray-900"
     : modern
       ? "bg-[#0f7a8a] text-white"
-      : minimal
-        ? "bg-gray-400 text-gray-900"
-        : "bg-gray-400 text-gray-900";
+      : "bg-gray-300 text-gray-900";
 
   const altRow = printFriendly
     ? "bg-gray-100"
     : modern
       ? "bg-cyan-50/40"
-      : minimal
-        ? "bg-gray-100"
-        : "bg-gray-100";
+      : "bg-gray-100";
 
   const totalBand = printFriendly
-    ? "bg-gray-400 text-gray-900"
+    ? "bg-gray-300 text-gray-900"
     : modern
       ? "bg-[#0f7a8a] text-white"
-      : minimal
-        ? "bg-gray-400 text-gray-900"
-        : "bg-gray-400 text-gray-900 font-bold";
+      : "bg-gray-300 text-gray-900 font-bold";
 
   const columns = [
-    { key: "ref", label: "Réf", align: "text-left", width: "8%" },
+    { key: "ref", label: "Réf", align: "text-center", width: "8%" },
     { key: "idx", label: "#", align: "text-center", width: "3%" },
-    { key: "design", label: "Désignation", align: "text-left", width: "28%" },
-    { key: "qty", label: "Qté", align: "text-right", width: "4%" },
-    { key: "puHT", label: "P.U. HT", align: "text-right", width: "8%" },
-    { key: "rem", label: "% Rem", align: "text-right", width: "6%" },
-    { key: "puNet", label: "Uni Net", align: "text-right", width: "8%" },
-    { key: "montHT", label: "Mnt HT", align: "text-right", width: "9%" },
-    { key: "tva", label: "TVA %", align: "text-right", width: "6%" },
-    { key: "puTTC", label: "Uni TTC", align: "text-right", width: "10%" },
+    { key: "design", label: "Désignation", align: "text-center", width: "28%" },
+    { key: "qty", label: "Qté", align: "text-center", width: "4%" },
+    { key: "puHT", label: "P.U. HT", align: "text-center", width: "8%" },
+    { key: "rem", label: "% Rem", align: "text-center", width: "6%" },
+    { key: "puNet", label: "Uni Net", align: "text-center", width: "8%" },
+    { key: "montHT", label: "Mnt HT", align: "text-center", width: "9%" },
+    { key: "tva", label: "TVA %", align: "text-center", width: "6%" },
+    { key: "puTTC", label: "Uni TTC", align: "text-center", width: "10%" },
   ] as const;
 
   const formattedBl = formatBlDisplay(meta.blNum || "", meta.date);
   const billedToValue = billedToMode === "magasin" ? meta.magasin : meta.client;
 
-  // Info box — only renders rows with a non-empty value
   const infoFields = [
     { label: "Commercial", value: meta.commercial },
-    { label: "Mat Voiture", value: meta.v_matricule },
+    { label: "Matricule Camion", value: meta.v_matricule },
     { label: "GSM", value: meta.commercial_gsm },
   ].filter((f) => f.value && String(f.value).trim());
+
+  const fillerCount = Math.max(0, MIN_ROWS - items.length);
 
   const Field = ({
     field,
@@ -175,124 +171,245 @@ export default function InvoiceTemplate({
     return 0;
   };
 
+  const B: React.CSSProperties = { border: "0.3px solid #000" };
+  const ROW_H: React.CSSProperties = { height: "22px" };
+
   return (
     <div
       id="invoice-print"
-      className={`bg-white px-4 py-5 shadow-lg text-sm font-sans w-full mx-auto print:shadow-none print:px-3 print:py-4 print:bg-white print:text-black ${
-        modern ? "border border-cyan-100 rounded-xl" : ""
-      }`}
+      className={`bg-white px-4 py-5 shadow-lg text-sm font-sans w-full mx-auto flex flex-col
+    print:shadow-none print:px-3 print:py-4 print:bg-transparent print:border-0 ${
+      modern ? "border border-cyan-100 rounded-xl" : ""
+    }`}
     >
       <style>{`
-        @media print {
-          @page {
-            size: A4;
-            margin: 10mm 6mm 8mm 6mm;
-          }
+  @media screen {
+    #invoice-print table,
+    #invoice-print table th,
+    #invoice-print table td {
+      border-width: 0.3px !important;
+    }
+  }
 
-          html, body {
-            margin: 0 !important;
-            padding: 0 !important;
-          }
+  @media print {
+    @page {
+      size: A4;
+      margin: 10mm 6mm 10mm 6mm;
+    }
 
-          #invoice-print {
-            padding-top: 0 !important;
-            width: 100% !important;
-          }
+    html, body {
+      margin: 0 !important;
+      padding: 0 !important;
+    }
 
-          body {
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
+#invoice-print {
+  padding-top: 0 !important;
+  width: 100% !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 277mm !important;
+}
 
-          #invoice-print table {
-            font-size: 9px !important;
-          }
+    body {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
 
-          thead tr {
-            background-color: #9ca3af !important;
-            color: #111827 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
+    #invoice-print table,
+    #invoice-print table th,
+    #invoice-print table td {
+      border-color: #999 !important;
+      border-width: 0.3px !important;
+    }
 
-          tr.alt-row {
-            background-color: #f3f4f6 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
+    .items-table {
+      font-size: 9px !important;
+      width: 100% !important;
+      table-layout: fixed !important;
+    }
 
-          tr.net-a-payer-row {
-            background-color: #9ca3af !important;
-            color: #111827 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
+    .items-table thead th {
+      padding: 3px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+      font-size: 9px !important;
+      border: 0.3px solid #999 !important;
+    }
 
-          tr.table-footer-row {
-            background-color: #e5e7eb !important;
-            color: #111827 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
+    .items-table tbody tr {
+      height: 20px !important;
+    }
 
-          .info-corner-box {
-            border: 1px solid #d1d5db !important;
-            background-color: #f9fafb !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-            display: block !important;
-          }
+    .items-table tbody td {
+      padding: 2px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+      font-size: 9px !important;
+      border: 0.3px solid #999 !important;
+    }
 
-          .invoice-totals-left table,
-          .invoice-totals-right table {
-            border-collapse: collapse !important;
-          }
+    .filler-row td {
+      height: 20px !important;
+      padding: 0 !important;
+      border: 0.3px solid #999 !important;
+    }
 
-          .invoice-totals-left td,
-          .invoice-totals-left th,
-          .invoice-totals-right td,
-          .invoice-totals-right th {
-            border: 1px solid #d1d5db !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
+    thead tr {
+      background-color: #d1d5db !important;
+      color: #111827 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
 
-          .net-a-payer-row td {
-            border-color: #9ca3af !important;
-          }
+    tr.alt-row {
+      background-color: #f3f4f6 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
 
-          .invoice-totals-wrap {
-            display: grid !important;
-            grid-template-columns: 1fr 1fr !important;
-            gap: 24px !important;
-            align-items: start !important;
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
+    tr.net-a-payer-row {
+      background-color: #d1d5db !important;
+      color: #111827 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
 
-          .invoice-totals-left,
-          .invoice-totals-right {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
 
-          .invoice-totals-right {
-            page-break-before: avoid !important;
-          }
 
-          .invoice-totals-wrap table {
-            break-inside: avoid !important;
-            page-break-inside: avoid !important;
-          }
+    .invoice-totals-wrap {
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: flex-start !important;
+      width: 100% !important;
+      gap: 0 !important;
+      break-inside: avoid !important;        
+      page-break-inside: avoid !important;
+    }
 
-          .items-table td,
-          .items-table th {
-            border-bottom: 1px solid #e5e7eb !important;
-          }
-        }
-      `}</style>
+    .invoice-totals-left {
+      flex: 0 0 42% !important;
+      width: 42% !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 4px !important;
+      break-inside: avoid !important;
+    }
 
-      {/* ── Header ── */}
+    .invoice-totals-left table {
+      font-size: 9px !important;
+      width: 100% !important;
+      table-layout: fixed !important;
+      border-collapse: collapse !important;
+    }
+
+    .invoice-totals-left table thead th {
+      font-size: 9px !important;
+      padding: 3px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+    }
+
+    .invoice-totals-left table tbody td {
+      font-size: 9px !important;
+      padding: 2px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+    }
+
+    .invoice-totals-left td,
+    .invoice-totals-left th {
+      padding: 2px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+      border: 0.3px solid #999 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .invoice-totals-left thead tr {
+      background-color: #d1d5db !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .info-corner-box {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      display: block !important;
+      border: none !important;
+      width: 100% !important;
+      font-size: 9px !important;
+      padding: 2px 3px !important;
+      line-height: 1.6 !important;
+    }
+
+    .invoice-totals-right {
+      flex: 0 0 45% !important;
+      width: 45% !important;
+      margin-left: auto !important;
+      display: block !important;
+      break-inside: avoid !important;
+    }
+
+    .invoice-totals-right table {
+      font-size: 9px !important;
+      width: 100% !important;
+      table-layout: fixed !important;
+      border-collapse: collapse !important;
+    }
+
+    .invoice-totals-right table tbody td {
+      font-size: 9px !important;
+    }
+
+    .invoice-totals-right table td:first-child {
+      width: 70% !important;
+    }
+
+    .invoice-totals-right table td:last-child {
+      width: 30% !important;
+      text-align: center !important;
+    }
+
+    .invoice-totals-right td,
+    .invoice-totals-right th {
+      padding: 2px 3px !important;
+      height: 20px !important;
+      line-height: 1.3 !important;
+      border: 0.3px solid #999 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    .net-a-payer-row td {
+      font-size: 10px !important;
+      height: 22px !important;
+      border-color: #999 !important;
+      font-weight: bold !important;
+    }
+
+.totals-footer-block {
+  margin-top: 3mm !important;
+}
+
+.invoice-footer-note {
+  position: fixed !important;
+  bottom: 8mm !important;
+  left: 6mm !important;
+  right: 6mm !important;
+  padding-top: 3px !important;
+  border-top: 0.3px solid #ccc !important;
+  background: white !important;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+    
+  }
+`}</style>
+
       <div className="flex flex-row justify-between gap-4 mb-3 w-full">
         <div className="flex flex-col justify-start flex-1 min-w-0">
           {companyLogo && (
@@ -345,9 +462,7 @@ export default function InvoiceTemplate({
               BL / Facture N°
             </div>
             <div
-              className={`text-lg font-semibold leading-none mt-0.5 ${
-                printFriendly ? "text-black" : "text-orange-500"
-              }`}
+              className={`text-lg font-semibold leading-none mt-0.5 ${printFriendly ? "text-black" : "text-orange-500"}`}
             >
               {formattedBl}
             </div>
@@ -365,11 +480,9 @@ export default function InvoiceTemplate({
                 <input
                   value={billedToValue}
                   onChange={(e) => {
-                    if (billedToMode === "magasin") {
+                    if (billedToMode === "magasin")
                       onMetaChange?.({ magasin: e.target.value });
-                    } else {
-                      onMetaChange?.({ client: e.target.value });
-                    }
+                    else onMetaChange?.({ client: e.target.value });
                   }}
                   className="w-full min-w-0 bg-transparent text-right outline-none border-b border-dashed border-gray-300 focus:border-[#0f7a8a]"
                 />
@@ -426,11 +539,10 @@ export default function InvoiceTemplate({
         </div>
       </div>
 
-      {/* ── Items table ── */}
-      <div className="w-full mb-5">
+      <div className="w-full">
         <table
-          className="items-table w-full border-collapse text-[11px] border border-gray-300"
-          style={{ tableLayout: "fixed" }}
+          className="items-table w-full border-collapse text-[11px]"
+          style={{ tableLayout: "fixed", ...B }}
         >
           <colgroup>
             {columns.map((c) => (
@@ -442,7 +554,8 @@ export default function InvoiceTemplate({
               {columns.map((c) => (
                 <th
                   key={c.key}
-                  className={`px-1 py-2 ${c.align} whitespace-nowrap border border-gray-300`}
+                  className={`px-1 py-2 ${c.align} whitespace-nowrap`}
+                  style={B}
                 >
                   {c.label}
                 </th>
@@ -455,164 +568,201 @@ export default function InvoiceTemplate({
               const puNetHT = item.puHT * (1 - remisePct / 100);
               const montantHT = item.totalHT || puNetHT * item.qty;
               return (
-                <tr
-                  key={item.index}
-                  className={idx % 2 === 0 ? "bg-white" : `${altRow} alt-row`}
-                >
+                <tr key={item.index} className={"bg-white"} style={ROW_H}>
                   <td
-                    className={`px-1 py-1.5 text-left text-[9px] leading-tight break-words whitespace-normal border-b border-gray-200 ${inkMuted}`}
+                    className={`px-1 py-1 text-left text-[9px] leading-tight break-words whitespace-normal ${inkMuted}`}
+                    style={B}
                   >
                     {item.code}
                   </td>
-                  <td
-                    className={`px-1 py-1.5 text-center border-b border-gray-200 ${inkSoft}`}
-                  >
+                  <td className={`px-1 py-1 text-center ${inkSoft}`} style={B}>
                     {item.index}
                   </td>
-                  <td className="px-1 py-1.5 font-medium text-[10px] leading-tight break-words whitespace-normal border-b border-gray-200">
+                  <td
+                    className="px-1 py-1 font-medium text-[10px] leading-tight break-words whitespace-normal"
+                    style={B}
+                  >
                     {item.produit}
                   </td>
                   <td
-                    className={`px-1 py-1.5 text-right font-bold border-b border-gray-200 ${inkHeading}`}
+                    className={`px-1 py-1 text-center font-bold ${inkHeading}`}
+                    style={B}
                   >
                     {fmt(item.qty, 0)}
                   </td>
-                  <td className="px-1 py-1.5 text-right border-b border-gray-200">
+                  <td className="px-1 py-1 text-center" style={B}>
                     {fmt(item.puHT, 3)}
                   </td>
                   <td
-                    className={`px-1 py-1.5 text-right font-bold border-b border-gray-200 ${inkHeading}`}
+                    className={`px-1 py-1 text-center font-bold ${inkHeading}`}
+                    style={B}
                   >
                     {remisePct > 0 ? `${remisePct}%` : "0%"}
                   </td>
-                  <td className="px-1 py-1.5 text-right border-b border-gray-200">
+                  <td className="px-1 py-1 text-center" style={B}>
                     {fmt(puNetHT, 3)}
                   </td>
-                  <td className="px-1 py-1.5 text-right font-semibold border-b border-gray-200">
+                  <td className="px-1 py-1 text-center font-semibold" style={B}>
                     {fmt(montantHT, 3)}
                   </td>
-                  <td className="px-1 py-1.5 text-right border-b border-gray-200">
+                  <td className="px-1 py-1 text-center" style={B}>
                     {item.tva}%
                   </td>
                   <td
-                    className={`px-1 py-1.5 text-right font-bold border-b border-gray-200 ${inkHeading}`}
+                    className={`px-1 py-1 text-center font-bold ${inkHeading}`}
+                    style={B}
                   >
                     {fmt(item.puTTC, 3)}
                   </td>
                 </tr>
               );
             })}
+
+            {Array.from({ length: fillerCount }).map((_, i) => (
+              <tr key={`filler-${i}`} className="filler-row bg-white">
+                {columns.map((c) => (
+                  <td key={c.key} style={{ ...B, ...ROW_H }} />
+                ))}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
 
-      {/* ── Totals ── */}
-      <div className="invoice-totals-wrap flex justify-end gap-10">
-        {/* LEFT: TVA table + info box */}
-        <div className="invoice-totals-left min-w-72 flex flex-col gap-3">
-          <table className="w-full border-collapse text-[11px] border border-gray-300">
-            <thead>
-              <tr className="bg-gray-400 text-gray-900">
-                <th className="px-2 py-1.5 text-right whitespace-nowrap border border-gray-300">
-                  Base HT
-                </th>
-                <th className="px-2 py-1.5 text-right whitespace-nowrap border border-gray-300">
-                  Taux TVA
-                </th>
-                <th className="px-2 py-1.5 text-right whitespace-nowrap border border-gray-300">
-                  Montant TVA
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(tvaMap).map(([pct, v]) => (
-                <tr key={pct} className="border-b border-gray-200">
-                  <td className="px-2 py-1 text-right border border-gray-200">
-                    {fmt(v.base)}
+      <div className="totals-footer-block mt-3 flex flex-col">
+        <div className="invoice-totals-wrap flex items-start justify-between w-full gap-8 mb-0">
+          {" "}
+          <div className="invoice-totals-left w-[46%] flex flex-col gap-2">
+            <table
+              className="w-full border-collapse"
+              style={{ ...B, fontSize: "13px" }}
+            >
+              <thead>
+                <tr className="bg-gray-300 text-gray-900">
+                  <th
+                    className="px-2 py-2 text-center whitespace-nowrap font-semibold text-[14px]"
+                    style={B}
+                  >
+                    Base HT
+                  </th>
+                  <th
+                    className="px-2 py-2 text-center whitespace-nowrap font-semibold text-[14px]"
+                    style={B}
+                  >
+                    Taux TVA
+                  </th>
+                  <th
+                    className="px-2 py-2 text-center whitespace-nowrap font-semibold text-[14px]"
+                    style={B}
+                  >
+                    Montant TVA
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(tvaMap).map(([pct, v]) => (
+                  <tr key={pct}>
+                    <td
+                      className="px-2 py-1.5 text-center"
+                      style={{ ...B, fontSize: "14px" }}
+                    >
+                      {fmt(v.base)}
+                    </td>
+                    <td
+                      className="px-2 py-1.5 text-center"
+                      style={{ ...B, fontSize: "14px" }}
+                    >
+                      {pct} %
+                    </td>
+                    <td
+                      className="px-2 py-1.5 text-center"
+                      style={{ ...B, fontSize: "14px" }}
+                    >
+                      {fmt(v.tva)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {infoFields.length > 0 && (
+              <div
+                className="info-corner-box px-3 py-2"
+                style={{ fontSize: "15px" }}
+              >
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.4">
+                  {infoFields.map((f) => (
+                    <div key={f.label} className="contents">
+                      <span className="whitespace-nowrap text-black-400 text-[8px]">
+                        {" "}
+                        {f.label} :
+                      </span>
+                      <span className="break-words text-[8px] text-black-400 font-medium">
+                        {" "}
+                        {f.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <div className="invoice-totals-right w-[34%] flex-shrink-0">
+            <table
+              className="w-full border-collapse"
+              style={{ ...B, fontSize: "12px" }}
+            >
+              <tbody>
+                {[
+                  { label: "Total HT", value: fmt(totalHT) },
+                  { label: "Escompte 2%", value: fmt(totalRemise) },
+                  { label: "Net HT", value: fmt(totalHT) },
+                  { label: "Total TVA", value: fmt(totalTVA) },
+                  { label: "Droit de timbre", value: fmt(timbre) },
+                ].map(({ label, value }) => (
+                  <tr key={label}>
+                    <td
+                      className="px-3 py-2 whitespace-nowrap"
+                      style={{ ...B, fontSize: "12px" }}
+                    >
+                      {label}
+                    </td>
+                    <td
+                      className="px-3 py-2 text-center"
+                      style={{ ...B, fontSize: "12px" }}
+                    >
+                      {value}
+                    </td>
+                  </tr>
+                ))}
+                <tr className={`${totalBand} net-a-payer-row`}>
+                  <td
+                    className="px-3 py-2 font-bold whitespace-nowrap"
+                    style={{ ...B, fontSize: "13px" }}
+                  >
+                    NET À PAYER
                   </td>
-                  <td className="px-2 py-1 text-right border border-gray-200">
-                    {pct} %
-                  </td>
-                  <td className="px-2 py-1 text-right border border-gray-200">
-                    {fmt(v.tva)}
+                  <td
+                    className="px-3 py-2 text-center font-bold"
+                    style={{ ...B, fontSize: "13px" }}
+                  >
+                    {fmt(netAPayer)}
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Info box: Commercial, GSM Commercial, Matricule, Mat. Vendeur, GSM */}
-          {infoFields.length > 0 && (
-            <div className="info-corner-box border border-gray-200 rounded bg-gray-50 px-3 py-2 text-[11px]">
-              <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-                {infoFields.map((f) => (
-                  <div key={f.label} className="contents">
-                    <span className={`whitespace-nowrap ${inkMuted}`}>
-                      {f.label} :
-                    </span>
-                    <span className="font-semibold break-words">{f.value}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        {/* RIGHT: totals */}
-        <div className="invoice-totals-right min-w-56">
-          <table className="w-full border-collapse text-[12px] border border-gray-300">
-            <tbody>
-              <tr className="border-b border-gray-200">
-                <td className="px-2 py-1.5 whitespace-nowrap border-r border-gray-200">
-                  Total HT
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(totalHT)}</td>
-              </tr>
-              <tr className="border-b border-gray-200">
-                <td className="px-2 py-1.5 whitespace-nowrap border-r border-gray-200">
-                  Remise
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(totalRemise)}</td>
-              </tr>
-              <tr className="border-b border-gray-200">
-                <td className="px-2 py-1.5 whitespace-nowrap border-r border-gray-200">
-                  Net HT
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(totalHT)}</td>
-              </tr>
-              <tr className="border-b border-gray-200">
-                <td className="px-2 py-1.5 whitespace-nowrap border-r border-gray-200">
-                  Total TVA
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(totalTVA)}</td>
-              </tr>
-              <tr className="border-b border-gray-200">
-                <td className="px-2 py-1.5 whitespace-nowrap border-r border-gray-200">
-                  Timbre Fiscal
-                </td>
-                <td className="px-2 py-1.5 text-right">{fmt(timbre)}</td>
-              </tr>
-              <tr className={`${totalBand} net-a-payer-row`}>
-                <td className="px-2 py-2 font-bold whitespace-nowrap border-r border-gray-400">
-                  NET À PAYER
-                </td>
-                <td className="px-2 py-2 text-right font-bold">
-                  {fmt(netAPayer)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div
+          className={`invoice-footer-note border-t border-gray-200 pt-3 text-center text-[11px] italic ${inkMuted}`}
+        >
+          Cette facture a eu l'arrêt pour :{" "}
+          <strong>{toWords(netAPayer)}</strong>
+          <br />
+          <br />
+          <em>Cachet et Signature</em>
         </div>
-      </div>
-
-      {/* ── Footer ── */}
-      <div
-        className={`mt-5 border-t border-gray-200 pt-4 text-center text-[11px] italic ${inkMuted}`}
-      >
-        Cette facture a eu l'arrêt pour : <strong>{toWords(netAPayer)}</strong>
-        <br />
-        <br />
-        <em>Cachet et Signature</em>
       </div>
     </div>
   );
