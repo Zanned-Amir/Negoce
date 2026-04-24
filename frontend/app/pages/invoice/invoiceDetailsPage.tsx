@@ -457,6 +457,7 @@ export default function InvoiceDetailsPage() {
                     <Input
                       value={data.meta.mf || ""}
                       onChange={(e) => handleMetaChange({ mf: e.target.value })}
+                      disabled={true}
                     />
                   </label>
 
