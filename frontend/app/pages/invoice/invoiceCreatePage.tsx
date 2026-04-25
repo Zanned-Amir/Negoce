@@ -4,7 +4,10 @@ import { usePublicAppConfig } from "@/features/app-config/hooks";
 import { useCreateInvoice } from "@/features/invoice/hooks";
 import { parsedInvoiceToPayload } from "@/features/invoice/mappers";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type {
+  InvoiceDocType,
+  InvoiceTemplateVariant,
+} from "@/features/invoice/components/InvoiceTemplate";
 import type { InvoiceData, InvoiceMeta } from "@/features/invoice/types";
 import { parseExcelFile } from "@/lib/utils/parseExcel";
 import {
@@ -71,6 +74,8 @@ export default function InvoiceCreatePage() {
   );
   const [showHeader, setShowHeader] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
+
+  const [docType, setDocType] = useState<InvoiceDocType>("default");
 
   const originalMagasinRef = useRef<string>("");
   const navigate = useNavigate();
@@ -178,6 +183,7 @@ export default function InvoiceCreatePage() {
           printFriendly={printFriendly}
           editable={false}
           billedToMode={billedToMode}
+          docType={docType}
         />
       </div>
 
@@ -258,6 +264,26 @@ export default function InvoiceCreatePage() {
                 </button>
               ),
             )}
+          </div>
+
+          <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-1 border border-slate-200">
+            {(["default", "bl", "avoir"] as InvoiceDocType[]).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setDocType(option)}
+                className={`
+        rounded-md px-3 py-1.5 text-xs font-semibold tracking-wide transition-all duration-200
+        ${
+          docType === option
+            ? "bg-[#1abad3] text-[#284b50] shadow-sm border border-black-500"
+            : "text-gray-500 hover:text-slate-700 hover:bg-white/60 hover:border-slate-300 border border-transparent"
+        }
+      `}
+              >
+                {option === "default" ? "FA" : option === "bl" ? "BL" : "Avoir"}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -586,6 +612,7 @@ export default function InvoiceCreatePage() {
                     printFriendly={printFriendly}
                     editable={false}
                     billedToMode={billedToMode}
+                    docType={docType}
                   />
                 </div>
               )}

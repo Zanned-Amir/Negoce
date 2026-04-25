@@ -6,8 +6,10 @@ import type { InvoiceData, InvoiceMeta } from "../types";
 
 export type InvoiceTemplateVariant = "classic" | "minimal" | "modern";
 
+export type InvoiceDocType = "default" | "bl" | "avoir";
 interface Props {
   data?: InvoiceData | null;
+  docType?: InvoiceDocType;
   appConfig?: AppConfigData;
   useConfigDefaults?: boolean;
   variant?: InvoiceTemplateVariant;
@@ -44,6 +46,7 @@ const MIN_ROWS = 20;
 export default function InvoiceTemplate({
   data,
   appConfig,
+  docType = "default",
   useConfigDefaults = true,
   variant = "classic",
   printFriendly = false,
@@ -458,17 +461,36 @@ export default function InvoiceTemplate({
 
         <div className="w-[280px] flex-shrink-0 flex flex-col gap-2">
           <div className="text-right">
-            <div className={`text-xl font-semibold leading-none ${inkHeading}`}>
-              BL / Facture N°
-            </div>
-            <div
-              className={`text-lg font-semibold leading-none mt-0.5 ${printFriendly ? "text-black" : "text-orange-500"}`}
-            >
-              {formattedBl}
-            </div>
-            <div className="text-[9px] text-gray-400 leading-none mt-0.5">
-              {meta.blNum}
-            </div>
+            {docType === "default" ? (
+              <>
+                <div
+                  className={`text-xl font-semibold leading-none ${inkHeading}`}
+                >
+                  BL / Facture N°
+                </div>
+                <div
+                  className={`text-lg font-semibold leading-none mt-0.5 ${
+                    printFriendly ? "text-black" : "text-orange-500"
+                  }`}
+                >
+                  {formattedBl}
+                </div>
+                <div className="text-[9px] text-gray-400 leading-none mt-0.5">
+                  {meta.blNum}
+                </div>
+              </>
+            ) : (
+              <div
+                className={`text-xl font-semibold leading-none ${inkHeading}`}
+              >
+                {docType === "avoir" ? "AVOIR N°" : "BL N°"}{" "}
+                <span
+                  className={printFriendly ? "text-black" : "text-orange-500"}
+                >
+                  {meta.blNum}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs items-start">

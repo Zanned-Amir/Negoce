@@ -3,7 +3,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePublicAppConfig } from "@/features/app-config/hooks";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
-import type { InvoiceTemplateVariant } from "@/features/invoice/components/InvoiceTemplate";
+import type {
+  InvoiceDocType,
+  InvoiceTemplateVariant,
+} from "@/features/invoice/components/InvoiceTemplate";
 import {
   useDeleteInvoice,
   useInvoiceDetails,
@@ -109,6 +112,8 @@ export default function InvoiceDetailsPage() {
   const [templateVariant, setTemplateVariant] =
     useState<InvoiceTemplateVariant>("classic");
 
+  const [docType, setDocType] = useState<InvoiceDocType>("default");
+
   const [blNumberValue, setBlNumberValue] = useState("");
   const [dateValue, setDateValue] = useState("");
   const [dueDateValue, setDueDateValue] = useState("");
@@ -187,7 +192,7 @@ export default function InvoiceDetailsPage() {
 
       {validId && (
         <>
-          <div className="rounded-xl border border-[#d4e4ea] bg-white p-4 flex items-center justify-between gap-3 flex-wrap">
+          <div className="rounded-xl border border-[#425d67] bg-[#79bdd5] p-4 flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap">
               <Button
                 size="sm"
@@ -269,6 +274,32 @@ export default function InvoiceDetailsPage() {
               ))}
             </div>
 
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-slate-100 p-1 border border-slate-200">
+              {(["default", "bl", "avoir"] as InvoiceDocType[]).map(
+                (option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setDocType(option)}
+                    className={`
+        rounded-md px-3 py-1.5 text-xs font-semibold tracking-wide transition-all duration-200
+        ${
+          docType === option
+            ? "bg-[#1abad3] text-[#284b50] shadow-sm border border-black-500"
+            : "text-gray-500 hover:text-slate-700 hover:bg-white/60 hover:border-slate-300 border border-transparent"
+        }
+      `}
+                  >
+                    {option === "default"
+                      ? "FA"
+                      : option === "bl"
+                        ? "BL"
+                        : "Avoir"}
+                  </button>
+                ),
+              )}
+            </div>
+
             <div className="flex items-center gap-2">
               <Button
                 className="bg-rose-600 text-white hover:bg-rose-700"
@@ -330,7 +361,10 @@ export default function InvoiceDetailsPage() {
                     </span>
                     <Input
                       value={blNumberValue}
-                      onChange={(e) => setBlNumberValue(e.target.value)}
+                      onChange={(e) => {
+                        setBlNumberValue(e.target.value);
+                        handleMetaChange({ blNum: e.target.value });
+                      }}
                     />
                   </label>
 
@@ -562,6 +596,7 @@ export default function InvoiceDetailsPage() {
                   editable={false}
                   billedToMode={billedToMode}
                   onMetaChange={handleMetaChange}
+                  docType={docType}
                 />
               </div>
             </div>
