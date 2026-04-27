@@ -1,2 +1,2 @@
 # Negoce
-invoice manager 
+Invoice manager 
