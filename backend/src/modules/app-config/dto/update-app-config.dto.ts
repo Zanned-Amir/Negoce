@@ -1,4 +1,12 @@
-import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 export class UpdateAppConfigDto {
   @IsOptional()
@@ -28,4 +36,24 @@ export class UpdateAppConfigDto {
   @IsOptional()
   @IsBoolean()
   is_under_maintenance?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  invoice_number_format?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  invoice_seq_padding?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  invoice_seq_reset_yearly?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  invoice_seq_start?: number;
 }

@@ -18,6 +18,10 @@ import { FilesService } from '../files/files.service';
 import { getFileOptions } from 'src/common/utils/file.utils';
 import { ENTITES_TYPES } from '../files/types/files.types';
 import { FileReference } from '../files/entities/file.entity';
+import {
+  DEFAULT_INVOICE_NUMBERING,
+  type InvoiceNumberingConfig,
+} from '../invoice/utils/invoice-number.util';
 
 const CONFIG_RELOAD_CHANNEL = 'config:reload';
 
@@ -40,8 +44,38 @@ export class AppConfigService implements OnModuleInit {
   // ─── Load once at app start ───────────────────────────────────
 
   async onModuleInit() {
+    await this.ensureSchema();
     await this.loadConfig();
     await this.subscribeToReload();
+  }
+
+  // ─── Add new columns when synchronize is off (production) ─────
+
+  private async ensureSchema() {
+    try {
+      await this.dataSource.query(`
+        ALTER TABLE "app-config"
+          ADD COLUMN IF NOT EXISTS "invoice_number_format" varchar NOT NULL DEFAULT 'FA {YYYY}/{SEQ}',
+          ADD COLUMN IF NOT EXISTS "invoice_seq_padding" integer NOT NULL DEFAULT 3,
+          ADD COLUMN IF NOT EXISTS "invoice_seq_reset_yearly" boolean NOT NULL DEFAULT true,
+          ADD COLUMN IF NOT EXISTS "invoice_seq_start" integer NOT NULL DEFAULT 1
+      `);
+    } catch (error) {
+      this.logger.warn(`app-config schema check skipped: ${error.message}`);
+    }
+  }
+
+  // ─── Invoice numbering settings (zero DB hit) ─────────────────
+
+  getInvoiceNumberingConfig(): InvoiceNumberingConfig {
+    const c = this.config;
+    if (!c) return DEFAULT_INVOICE_NUMBERING;
+    return {
+      format: c.invoice_number_format || DEFAULT_INVOICE_NUMBERING.format,
+      padding: c.invoice_seq_padding || DEFAULT_INVOICE_NUMBERING.padding,
+      resetYearly: c.invoice_seq_reset_yearly ?? true,
+      start: c.invoice_seq_start || DEFAULT_INVOICE_NUMBERING.start,
+    };
   }
 
   // ─── Load from DB into memory ─────────────────────────────────

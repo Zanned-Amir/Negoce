@@ -8,6 +8,10 @@ export interface AppConfigData {
   adresse?: string | null;
   logo_url?: string | null;
   is_under_maintenance: boolean;
+  invoice_number_format?: string;
+  invoice_seq_padding?: number;
+  invoice_seq_reset_yearly?: boolean;
+  invoice_seq_start?: number;
 }
 
 export interface UpdateAppConfigPayload {
@@ -18,4 +22,8 @@ export interface UpdateAppConfigPayload {
   phone_number?: string;
   adresse?: string;
   is_under_maintenance?: boolean;
+  invoice_number_format?: string;
+  invoice_seq_padding?: number;
+  invoice_seq_reset_yearly?: boolean;
+  invoice_seq_start?: number;
 }

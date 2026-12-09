@@ -84,6 +84,12 @@ export default function InvoicePage() {
       multiOperator: "$in",
     },
     {
+      key: "invoice_number",
+      label: "N° Facture",
+      type: "text",
+      operator: "$ilike",
+    },
+    {
       key: "bl_number",
       label: "BL Number",
       type: "text",
@@ -136,7 +142,25 @@ export default function InvoicePage() {
         <DataTable
           data={items}
           columns={[
-            { key: "id", label: "ID", sortable: true },
+            {
+              key: "invoice_seq",
+              label: "#",
+              sortable: true,
+              render: (value) =>
+                value != null && value !== ""
+                  ? `#${String(value).padStart(3, "0")}`
+                  : "—",
+            },
+            {
+              key: "invoice_number",
+              label: "N° Facture",
+              sortable: true,
+              render: (value) => (
+                <span className="font-semibold text-[#0f7a8a]">
+                  {value ? String(value) : "—"}
+                </span>
+              ),
+            },
             { key: "bl_number", label: "BL", sortable: true },
             {
               key: "date",
@@ -190,7 +214,7 @@ export default function InvoicePage() {
                 disabled={deleteInvoice.isPending}
                 onClick={() => {
                   const confirmed = window.confirm(
-                    `Delete invoice BL ${item.bl_number}?`,
+                    `Supprimer la facture ${item.invoice_number ?? ""} (BL ${item.bl_number}) ?`,
                   );
                   if (!confirmed) return;
                   deleteInvoice.mutate(item.id);

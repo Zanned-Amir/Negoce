@@ -13,6 +13,25 @@ export class Invoice extends NumericSoftDeleteEntity {
   @Column({ name: 'bl_number', unique: true })
   bl_number: string;
 
+  /** Formatted invoice number, e.g. "FA 2026/001" (format set in app config) */
+  @Column({ name: 'invoice_number', type: 'varchar', nullable: true })
+  invoice_number: string | null;
+
+  @Column({ name: 'invoice_seq', type: 'int', nullable: true })
+  invoice_seq: number | null;
+
+  @Column({ name: 'invoice_year', type: 'int', nullable: true })
+  invoice_year: number | null;
+
+  @Column({
+    name: 'total_remise',
+    type: 'decimal',
+    precision: 12,
+    scale: 3,
+    default: 0,
+  })
+  total_remise: number;
+
   @Column({ name: 'date', type: 'date' })
   date: Date;
 

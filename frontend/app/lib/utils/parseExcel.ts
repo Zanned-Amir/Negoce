@@ -4,6 +4,7 @@ import type {
   InvoiceItem,
 } from "@/features/invoice/types";
 import * as XLSX from "xlsx";
+import { computeLine, computeTotals } from "@/features/invoice/calc";
 
 /** ---------- Helpers ---------- **/
 
@@ -12,14 +13,8 @@ const round = (v: number, d = 3) => {
   return Math.round((v + Number.EPSILON) * m) / m;
 };
 
-const int = (v: unknown): number => {
-  const cleaned = String(v).replace(/,/g, "").trim();
-  const n = parseInt(cleaned, 10);
-  return Number.isFinite(n) ? n : 0;
-};
-
 const num = (v: unknown): number => {
-  const cleaned = String(v).replace(/,/g, "").trim();
+  const cleaned = String(v).replace(/\s/g, "").replace(",", ".").trim();
   const n = parseFloat(cleaned);
   return Number.isFinite(n) ? n : 0;
 };
@@ -33,7 +28,7 @@ const formatDateFR = (d: Date): string =>
 const toCleanText = (v: unknown): string => {
   if (v == null) return "";
   if (v instanceof Date) return formatDateFR(v);
-  const text = String(v).trim();
+  const text = String(v).replace(/\s+/g, " ").trim();
   const lower = text.toLowerCase();
   if (!text || ["null", "undefined", "nan"].includes(lower)) return "";
   return text;
@@ -70,26 +65,50 @@ const parseDateToDisplay = (value: unknown): string => {
 
 /** ---------- Main ---------- **/
 
+/** Parse an .xlsx / .xls (HTML export) / .csv file content. */
+export function parseExcelBuffer(buffer: ArrayBuffer): InvoiceData {
+  const wb = readWorkbook(buffer);
+
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+    header: 1,
+    defval: "",
+    raw: false,
+    dateNF: "dd/mm/yyyy",
+  });
+
+  return processRows(raw as unknown[][]);
+}
+
+/**
+ * Binary workbooks (.xlsx = ZIP, legacy .xls = OLE) are read as-is.
+ * Text exports (.csv, HTML ".xls") are decoded as UTF-8 first — SheetJS
+ * would otherwise read a BOM-less UTF-8 CSV as Latin-1 ("ÉCO MARCHÉ" → "ÃCO MARCHÃ©").
+ */
+function readWorkbook(buffer: ArrayBuffer): XLSX.WorkBook {
+  const head = new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength));
+  const isZip = head[0] === 0x50 && head[1] === 0x4b;
+  const isOle = head[0] === 0xd0 && head[1] === 0xcf;
+  if (isZip || isOle) {
+    return XLSX.read(buffer, { type: "array", cellDates: true });
+  }
+
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch {
+    text = new TextDecoder("windows-1252").decode(buffer);
+  }
+  return XLSX.read(text.replace(/^\uFEFF/, ""), { type: "string", cellDates: true });
+}
+
 export function parseExcelFile(file: File): Promise<InvoiceData> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
 
     reader.onload = (e) => {
       try {
-        const wb = XLSX.read(e.target!.result as ArrayBuffer, {
-          type: "array",
-          cellDates: true,
-        });
-
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const raw = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-          header: 1,
-          defval: "",
-          raw: false,
-          dateNF: "dd/mm/yyyy",
-        });
-
-        resolve(processRows(raw as unknown[][]));
+        resolve(parseExcelBuffer(e.target!.result as ArrayBuffer));
       } catch (err) {
         reject(err);
       }
@@ -100,12 +119,57 @@ export function parseExcelFile(file: File): Promise<InvoiceData> {
   });
 }
 
+/** lower-case, no accents, only [a-z0-9] — "BL_N°" → "bln", "Taux_remise" → "tauxremise" */
+const normHeader = (h: unknown) =>
+  String(h ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+
+/** Header aliases: .xls export (first) and .csv export (second). */
+const HEADER_ALIASES = {
+  code: ["code"],
+  produit: ["produit"],
+  qty: ["quantite", "qte"],
+  puHT: ["puht"],
+  puTTC: ["puttc"],
+  tvaRate: ["tva", "tauxtva"],
+  totalHT: ["totalht"],
+  total: ["total"],
+  remise: ["remise"],
+  taux: ["tauxremise"],
+  date: ["date", "datecreation"],
+  blN: ["bln", "entetecommercialcode"],
+  client: ["client"],
+  code_client: ["codeclient"],
+  magasin: ["magasin"],
+  adresse: ["adresse", "adressefacturation"],
+  mf: ["matriculefiscale"],
+  rc: ["rc"],
+  sousSociete: ["soussociete"],
+  commercial: ["commercial"],
+  localite: ["localite"],
+  gouvern: ["gouvernorat"],
+  marque: ["marque"],
+  famille: ["famille"],
+  dueDate: ["datedecheance", "dateecheance"],
+} as const;
+
+/** null when the cell is empty / "null" (≠ 0) */
+const numOrNull = (v: unknown): number | null => {
+  const text = toCleanText(v).replace(/\s/g, "").replace(",", ".");
+  if (!text) return null;
+  const n = parseFloat(text.replace(/[^\d.-]/g, ""));
+  return Number.isFinite(n) ? n : null;
+};
+
 function processRows(raw: unknown[][]): InvoiceData {
   let headerIdx = -1;
 
   for (let i = 0; i < Math.min(raw.length, 10); i++) {
-    const row = raw[i].map((c) => String(c).trim().toLowerCase());
-    if (row.includes("produit") || row.includes("code")) {
+    const row = raw[i].map(normHeader);
+    if (row.includes("produit") && row.includes("code")) {
       headerIdx = i;
       break;
     }
@@ -113,132 +177,103 @@ function processRows(raw: unknown[][]): InvoiceData {
 
   if (headerIdx === -1) throw new Error("En-tête non trouvé dans le fichier.");
 
-  const headers = raw[headerIdx].map((c) => String(c).trim());
-  const col = (name: string) =>
-    headers.findIndex((h) => h.toLowerCase() === name.toLowerCase());
+  const headers = raw[headerIdx].map(normHeader);
+  const C = Object.fromEntries(
+    Object.entries(HEADER_ALIASES).map(([key, aliases]) => [
+      key,
+      aliases
+        .map((a) => headers.indexOf(a))
+        .find((idx) => idx >= 0) ?? -1,
+    ]),
+  ) as Record<keyof typeof HEADER_ALIASES, number>;
 
-  const C = {
-    code: col("Code"),
-    produit: col("Produit"),
-    qty: col("Quantite"),
-    puHT: col("PU_HT"),
-    puTTC: col("PU_TTC"),
-    tva: col("TVA"),
-    pTva: col("p_tva"),
-    totalHT: col("Total HT"),
-    remise: col("Remise"),
-    taux: col("Taux_remise"),
-
-    date: col("DATE"),
-    blN: col("BL_N°"),
-    client: col("Client"),
-    code_client: col("code_client"),
-    magasin: col("Magasin"),
-    adresse: col("Adresse"),
-    mf: col("Matricule fiscale"),
-    rc: col("RC"),
-    sosSociete: col("Sous societe"),
-    commercial: col("Commercial"),
-    localite: col("Localite"),
-    gouvern: col("Gouvernorat"),
-    declarant: col("Déclarant"),
-    dueDate: col("Date d'échéance"),
-  };
+  const cell = (r: unknown[], idx: number) => (idx >= 0 ? r[idx] : "");
 
   const rows = raw
     .slice(headerIdx + 1)
-    .filter((r) => hasMeaningfulText(r[C.produit]));
+    .filter((r) => hasMeaningfulText(cell(r, C.produit)));
 
   if (!rows.length) throw new Error("Aucun produit trouvé.");
 
   const first = rows[0];
 
   const meta: InvoiceMeta = {
-    blNum: toCleanText(first[C.blN]),
-    date: parseDateToDisplay(first[C.date]),
-    client: toCleanText(first[C.client]),
-    codeClient: toCleanText(first[C.code_client]),
-    magasin: toCleanText(first[C.magasin]),
-    adresse: toCleanText(first[C.adresse]),
-    mf: toCleanText(first[C.mf]),
-    rc: toCleanText(first[C.rc]),
+    blNum: toCleanText(cell(first, C.blN)),
+    date: parseDateToDisplay(cell(first, C.date)),
+    client: toCleanText(cell(first, C.client)),
+    codeClient: toCleanText(cell(first, C.code_client)),
+    magasin: toCleanText(cell(first, C.magasin)),
+    adresse: toCleanText(cell(first, C.adresse)),
+    mf: toCleanText(cell(first, C.mf)),
+    rc: toCleanText(cell(first, C.rc)),
     company:
-      toCleanText(first[C.sosSociete]) || "Colgate Palmolive Ajim Djerba",
-    commercial: toCleanText(first[C.commercial]),
-    localite: toCleanText(first[C.localite]),
-    gouvern: toCleanText(first[C.gouvern]),
-    declarant: toCleanText(first[C.declarant]),
-    dueDate: parseDateToDisplay(first[C.dueDate]),
+      toCleanText(cell(first, C.sousSociete)) || "Colgate Palmolive Ajim Djerba",
+    commercial: toCleanText(cell(first, C.commercial)),
+    localite: toCleanText(cell(first, C.localite)),
+    gouvern: toCleanText(cell(first, C.gouvern)),
+    dueDate: parseDateToDisplay(cell(first, C.dueDate)),
   };
 
-  let totalHTExact = 0;
-  let totalTVAExact = 0;
-  let totalRemise = 0;
-
-  const tvaMap: Record<string, { base: number; tva: number }> = {};
-
   const items: InvoiceItem[] = rows.map((r, i) => {
-    const qty = int(r[C.qty]);
-    const puHT = num(r[C.puHT]);
-    const tva = num(r[C.tva]);
-    const pTva = num(r[C.pTva]);
-    const totHT = num(r[C.totalHT]);
-    const remise = num(r[C.remise]);
+    const qty = num(cell(r, C.qty));
+    const puTTC = numOrNull(cell(r, C.puTTC));
+    let puHT = numOrNull(cell(r, C.puHT));
+    // PU HT missing → use "Total HT" / Qté when available
+    if ((puHT == null || puHT <= 0) && qty > 0) {
+      const totHT = numOrNull(cell(r, C.totalHT));
+      if (totHT && totHT > 0) puHT = totHT / qty;
+    }
 
-    const taux = parseTaux(r[C.taux]) || parseTaux(remise);
-    const remisePct = taux ? parseFloat(taux.replace("%", "")) : 0;
+    // discount %: "Taux_remise" column, else derived from "Remise" / "Total" (both TTC)
+    // (.csv gives "6", the .xls export gives the fraction 0.06)
+    const remiseTTC = numOrNull(cell(r, C.remise));
+    const totalTTC = numOrNull(cell(r, C.total));
+    const ratioPct =
+      remiseTTC && totalTTC && totalTTC > 0
+        ? round((remiseTTC / totalTTC) * 100, 2)
+        : null;
+    let remisePct = parseFloat(parseTaux(cell(r, C.taux))) || 0;
+    if (remisePct > 0 && remisePct < 1) {
+      const asPercent = round(remisePct * 100, 2);
+      // a 0.x % discount is not realistic: treat as a fraction unless the
+      // Remise / Total amounts say otherwise
+      if (ratioPct == null || Math.abs(ratioPct - asPercent) < 0.5) {
+        remisePct = asPercent;
+      }
+    }
+    if (!remisePct && ratioPct) remisePct = ratioPct;
 
-    const puNetHT = round(puHT * (1 - remisePct / 100));
-
-    const rowTotalHT = totHT > 0 ? round(totHT) : round(puNetHT * qty);
-
-    const rowTVAExact = rowTotalHT * (tva / 100);
-    const rowTotalTTCExact = rowTotalHT + rowTVAExact;
-
-    const puTTC = round(puNetHT * (1 + tva / 100));
-    const pTvaUnit = round(puNetHT * (tva / 100));
-
-    totalHTExact += rowTotalHT;
-    totalTVAExact += rowTVAExact;
-    totalRemise += remise;
-
-    const key = `${tva}%`;
-    if (!tvaMap[key]) tvaMap[key] = { base: 0, tva: 0 };
-
-    tvaMap[key].base += rowTotalHT;
-    tvaMap[key].tva += rowTVAExact;
+    const line = computeLine({
+      qty,
+      puHT,
+      puTTC,
+      tva: numOrNull(cell(r, C.tvaRate)),
+      remisePct,
+    });
 
     return {
       index: i + 1,
-      code: toCleanText(r[C.code]),
-      produit: toCleanText(r[C.produit]),
-      qty,
-      puHT: puNetHT,
-      puTTC,
-      tva,
-      pTva: pTvaUnit,
-      total: round(rowTotalTTCExact),
-      totalHT: rowTotalHT,
-      remise,
-      taux,
+      code: toCleanText(cell(r, C.code)),
+      produit: toCleanText(cell(r, C.produit)),
+      ...line,
+      taux: line.remisePct ? `${line.remisePct}%` : "",
+      brand: toCleanText(cell(r, C.marque)),
+      famille: toCleanText(cell(r, C.famille)),
     };
   });
 
-  const totalHT = round(totalHTExact);
-  const totalTVA = round(totalTVAExact);
-  const totalTTC = round(totalHTExact + totalTVAExact);
-  const timbre = 1.0;
-  const netAPayer = round(totalTTC + timbre);
+  const totals = computeTotals(items);
 
   return {
     meta,
     items,
-    totalHT,
-    totalTVA,
-    totalTTC,
-    totalRemise: round(totalRemise),
-    netAPayer,
-    timbre,
-    tvaMap,
+    totalBrutHT: totals.totalBrutHT,
+    totalHT: totals.totalHT,
+    totalTVA: totals.totalTVA,
+    totalTTC: totals.totalTTC,
+    totalRemise: totals.totalRemise,
+    netAPayer: totals.netAPayer,
+    timbre: totals.timbre,
+    tvaMap: totals.tvaMap,
   };
 }

@@ -7,6 +7,7 @@ import {
   ParseIntPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { Paginate, type PaginateQuery } from 'nestjs-paginate';
 import { InvoiceService } from './invoice.service';
@@ -30,6 +31,12 @@ export class InvoiceController {
   @Get()
   async findInvoices(@Paginate() query: PaginateQuery) {
     return await this.invoiceService.findInvoices(query);
+  }
+
+  @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])
+  @Get('next-number')
+  async getNextInvoiceNumber(@Query('date') date?: string) {
+    return await this.invoiceService.getNextInvoiceNumber(date);
   }
 
   @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])

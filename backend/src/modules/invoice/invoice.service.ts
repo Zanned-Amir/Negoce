@@ -8,7 +8,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Repository } from 'typeorm';
 import { paginate, PaginateQuery } from 'nestjs-paginate';
 
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
@@ -23,6 +23,14 @@ import {
 } from './types/invoice.types';
 import { invoicePaginationConfig } from './pagination/invoice.pagination';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
+import { AppConfigService } from '../app-config/app-config.service';
+import {
+  computeLine,
+  computeTotals,
+  fromMill,
+  parseNumber,
+} from './utils/invoice-calc.util';
+import { extractSeq, formatInvoiceNumber } from './utils/invoice-number.util';
 
 @Injectable()
 export class InvoiceService implements OnModuleInit {
@@ -36,9 +44,135 @@ export class InvoiceService implements OnModuleInit {
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
     private readonly dataSource: DataSource,
+    private readonly appConfigService: AppConfigService,
   ) {}
 
-  async onModuleInit() {}
+  async onModuleInit() {
+    await this.ensureSchema();
+    await this.backfillInvoiceNumbers();
+  }
+
+  // ─── Add new columns when synchronize is off (production) ─────
+
+  private async ensureSchema() {
+    try {
+      await this.dataSource.query(`
+        ALTER TABLE "invoices"
+          ADD COLUMN IF NOT EXISTS "invoice_number" varchar NULL,
+          ADD COLUMN IF NOT EXISTS "invoice_seq" integer NULL,
+          ADD COLUMN IF NOT EXISTS "invoice_year" integer NULL,
+          ADD COLUMN IF NOT EXISTS "total_remise" numeric(12,3) NOT NULL DEFAULT 0
+      `);
+    } catch (error) {
+      this.logger.warn(`invoices schema check skipped: ${error.message}`);
+    }
+  }
+
+  // ─── Invoice numbering ────────────────────────────────────────
+
+  private async nextSequence(
+    manager: EntityManager,
+    year: number,
+  ): Promise<number> {
+    const cfg = this.appConfigService.getInvoiceNumberingConfig();
+    const qb = manager
+      .createQueryBuilder(Invoice, 'invoice')
+      .withDeleted()
+      .select('MAX(invoice.invoice_seq)', 'max');
+    if (cfg.resetYearly) {
+      qb.where('invoice.invoice_year = :year', { year });
+    }
+    const raw = await qb.getRawOne<{ max: string | null }>();
+    const max = raw?.max != null ? Number(raw.max) : 0;
+    return Math.max(max + 1, cfg.start);
+  }
+
+  async getNextInvoiceNumber(dateText?: string) {
+    const date =
+      dateText && !Number.isNaN(new Date(dateText).getTime())
+        ? new Date(dateText)
+        : new Date();
+    const seq = await this.nextSequence(this.dataSource.manager, date.getFullYear());
+    const cfg = this.appConfigService.getInvoiceNumberingConfig();
+    return {
+      invoice_number: formatInvoiceNumber(cfg, seq, date),
+      invoice_seq: seq,
+      invoice_year: date.getFullYear(),
+    };
+  }
+
+  /** Give a number to invoices created before numbering existed (by date, id). */
+  private async backfillInvoiceNumbers() {
+    try {
+      const pending = await this.invoiceRepo.find({
+        where: { invoice_number: IsNull() },
+        withDeleted: true,
+        order: { date: 'ASC', id: 'ASC' },
+        relations: { items: false },
+        loadEagerRelations: false,
+      });
+      if (!pending.length) return;
+
+      const cfg = this.appConfigService.getInvoiceNumberingConfig();
+      for (const invoice of pending) {
+        const date = new Date(invoice.date);
+        const year = date.getFullYear();
+        const seq = await this.nextSequence(this.dataSource.manager, year);
+        await this.invoiceRepo.update(invoice.id, {
+          invoice_seq: seq,
+          invoice_year: year,
+          invoice_number: formatInvoiceNumber(cfg, seq, date),
+        });
+      }
+      this.logger.log(`Assigned invoice numbers to ${pending.length} invoice(s)`);
+    } catch (error) {
+      this.logger.error(`Invoice number backfill failed: ${error.message}`);
+    }
+  }
+
+  private async resolveInvoiceNumber(
+    manager: EntityManager,
+    date: Date,
+    requested: string | undefined,
+    previous: Invoice | null,
+  ) {
+    const year = date.getFullYear();
+    const wanted = requested?.trim();
+
+    if (wanted) {
+      const clash = await manager.findOne(Invoice, {
+        where: { invoice_number: wanted },
+        withDeleted: true,
+      });
+      if (clash && clash.id !== previous?.id) {
+        throw new ConflictException(
+          `Invoice number "${wanted}" is already used (BL ${clash.bl_number})`,
+        );
+      }
+      return {
+        invoice_number: wanted,
+        invoice_seq: extractSeq(wanted),
+        invoice_year: year,
+      };
+    }
+
+    // overwriting a BL keeps its invoice number
+    if (previous?.invoice_number) {
+      return {
+        invoice_number: previous.invoice_number,
+        invoice_seq: previous.invoice_seq,
+        invoice_year: previous.invoice_year,
+      };
+    }
+
+    const cfg = this.appConfigService.getInvoiceNumberingConfig();
+    const seq = await this.nextSequence(manager, year);
+    return {
+      invoice_number: formatInvoiceNumber(cfg, seq, date),
+      invoice_seq: seq,
+      invoice_year: year,
+    };
+  }
 
   private async findOrCreateCustomer(
     manager: DataSource['manager'],
@@ -115,116 +249,84 @@ export class InvoiceService implements OnModuleInit {
         customer,
       );
 
-      const parseNumber = (value: unknown): number => {
-        if (value == null) return 0;
-        const text = String(value)
-          .trim()
-          .replace(/\s/g, '')
-          .replace(/,/g, '.')
-          .replace(/[^\d.-]/g, '');
-        if (!text) return 0;
-        const n = Number(text);
-        return Number.isFinite(n) ? n : 0;
-      };
+      const invoiceDate = new Date(createInvoiceDto.date);
+      const numbering = await this.resolveInvoiceNumber(
+        manager,
+        invoiceDate,
+        createInvoiceDto.invoice_number,
+        existingInvoice,
+      );
 
-      const toMill = (v: number): number => Math.round(v * 1000);
-      const fromMill = (v: number): number => v / 1000;
-
+      // Totals are ALWAYS recomputed here from qty / PU HT / remise % / TVA %.
       const invoiceItems: InvoiceItem[] = [];
-      let computedTotalHtMill = 0; // integer — no drift
-      let computedTotalTvaExact = 0; // float accumulation of exact line TVAs — rounded ONCE at the end
+      const lines: ReturnType<typeof computeLine>[] = [];
 
       for (const itemDto of createInvoiceDto.items) {
+        const remisePct =
+          parseNumber(itemDto.remise_pct) ??
+          parseNumber(
+            typeof itemDto.taux === 'string' ? itemDto.taux : undefined,
+          ) ??
+          0;
+
+        const line = computeLine({
+          qty: itemDto.qty,
+          pu_ht: itemDto.pu_ht,
+          pu_ttc: itemDto.pu_ttc,
+          tva: itemDto.tva,
+          remise_pct: remisePct,
+        });
+        lines.push(line);
+
         let product = await manager.findOne(Product, {
           where: { code: itemDto.code },
         });
-
-        const qty = parseNumber(itemDto.qty);
-        const puHT = parseNumber(itemDto.pu_ht);
-        const tvaRate = parseNumber(itemDto.tva);
-        const remisePct =
-          typeof itemDto.taux === 'string' && itemDto.taux.trim()
-            ? parseNumber(itemDto.taux.replace('%', '').trim())
-            : parseNumber(itemDto.remise);
-
-        // Use frontend-validated total_ht as source of truth for the line base
-        const sentTotalHT = parseNumber(itemDto.total_ht);
-        const totalHT_mill =
-          sentTotalHT > 0
-            ? toMill(sentTotalHT)
-            : Math.round(toMill(puHT) * (1 - remisePct / 100) * qty);
-
-        // Compute exact (unrounded) TVA for this line — accumulate without rounding
-        // This mirrors the frontend which sums rowTotalHT × rate then rounds once at end
-        const tvaMontantExact = totalHT_mill * (tvaRate / 100);
-
-        // Round per-item TVA only for storing on the InvoiceItem row (display purposes)
-        const tvaMontant_mill_rounded = Math.round(tvaMontantExact);
-        const totalTTC_mill = totalHT_mill + tvaMontant_mill_rounded;
-
-        // Per-unit values for storage
-        const puNetHT_mill = Math.round(toMill(puHT) * (1 - remisePct / 100));
-        const puTTC_mill = Math.round(puNetHT_mill * (1 + tvaRate / 100));
-        const remiseMontant_mill = Math.round(toMill(puHT) * (remisePct / 100));
-
-        // Accumulate HT in integer mills, TVA as exact float (rounded once below)
-        computedTotalHtMill += totalHT_mill;
-        computedTotalTvaExact += tvaMontantExact;
-
         if (!product) {
           product = manager.create(Product, {
             code: itemDto.code,
             name: itemDto.produit,
             brand: itemDto.brand,
             famille: itemDto.famille,
-            pu_ht: fromMill(toMill(puHT)),
-            pu_ttc: fromMill(puTTC_mill),
-            tva_rate: tvaRate,
+            pu_ht: fromMill(line.puHtMill),
+            pu_ttc: fromMill(Math.round(line.puHtMill * (1 + line.tvaRate / 100))),
+            tva_rate: line.tvaRate,
           });
           product = await manager.save(Product, product);
         }
 
-        const invoiceItem = manager.create(InvoiceItem, {
-          product,
-          product_code: itemDto.code,
-          designation: itemDto.produit,
-          quantity: qty,
-          pu_ht: fromMill(puNetHT_mill),
-          pu_ttc: fromMill(puTTC_mill),
-          tva_rate: tvaRate,
-          tva_montant: fromMill(tvaMontant_mill_rounded),
-          remise_pct: remisePct,
-          remise_montant: fromMill(remiseMontant_mill),
-          total_ht: fromMill(totalHT_mill),
-          total_ttc: fromMill(totalTTC_mill),
-        });
-
-        invoiceItems.push(invoiceItem);
+        invoiceItems.push(
+          manager.create(InvoiceItem, {
+            product,
+            product_code: itemDto.code,
+            designation: itemDto.produit,
+            quantity: line.qty,
+            pu_ht: fromMill(line.puHtMill), // gross unit price HT
+            pu_ttc: fromMill(line.puTtcMill), // net unit price TTC
+            tva_rate: line.tvaRate,
+            tva_montant: fromMill(line.tvaMill),
+            remise_pct: line.remisePct,
+            remise_montant: fromMill(line.remiseMill),
+            total_ht: fromMill(line.netHtMill), // net line HT
+            total_ttc: fromMill(line.netHtMill + line.tvaMill),
+          }),
+        );
       }
 
-      // Round accumulated TVA ONCE — same as frontend behavior
-      // e.g. 4311.48 × 3 + 8622.96 + ... = 57193.99 → Math.round → 57194 mills = 57.194 ✅
-      const totalTvaMill = Math.round(computedTotalTvaExact);
-
-      const totalHtRounded = fromMill(computedTotalHtMill);
-      const totalTvaRounded = fromMill(totalTvaMill);
-      const totalTtcRounded = fromMill(computedTotalHtMill + totalTvaMill);
-      const timbreFiscal = 1.0;
-      const netAPayer = fromMill(
-        computedTotalHtMill + totalTvaMill + toMill(timbreFiscal),
-      );
+      const totals = computeTotals(lines);
 
       const invoice = manager.create(Invoice, {
         bl_number: createInvoiceDto.bl_number,
-        date: new Date(createInvoiceDto.date),
+        ...numbering,
+        date: invoiceDate,
         commercial: createInvoiceDto.commercial,
         commercial_code: createInvoiceDto.commercial_code,
         sous_societe: createInvoiceDto.sous_societe,
-        total_ht: totalHtRounded,
-        total_tva: totalTvaRounded,
-        total_ttc: totalTtcRounded,
-        timbre_fiscal: timbreFiscal,
-        net_a_payer: netAPayer,
+        total_remise: totals.totalRemise,
+        total_ht: totals.totalHt,
+        total_tva: totals.totalTva,
+        total_ttc: totals.totalTtc,
+        timbre_fiscal: totals.timbre,
+        net_a_payer: totals.netAPayer,
         date_echeance: createInvoiceDto.date_echeance
           ? new Date(createInvoiceDto.date_echeance)
           : null,
@@ -401,6 +503,24 @@ export class InvoiceService implements OnModuleInit {
 
     if (dto.date !== undefined && dto.date !== '') {
       invoice.date = new Date(dto.date);
+    }
+
+    if (typeof dto.invoice_number === 'string' && dto.invoice_number.trim()) {
+      const wanted = dto.invoice_number.trim();
+      if (wanted !== invoice.invoice_number) {
+        const clash = await this.invoiceRepo.findOne({
+          where: { invoice_number: wanted },
+          withDeleted: true,
+        });
+        if (clash && clash.id !== invoice.id) {
+          throw new ConflictException(
+            `Invoice number "${wanted}" is already used (BL ${clash.bl_number})`,
+          );
+        }
+        invoice.invoice_number = wanted;
+        invoice.invoice_seq = extractSeq(wanted);
+        invoice.invoice_year = new Date(invoice.date).getFullYear();
+      }
     }
 
     if (dto.date_echeance !== undefined) {

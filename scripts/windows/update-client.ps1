@@ -1,0 +1,316 @@
+<#
+  Negoce - update an existing installation on the CLIENT PC.
+
+  Run it from the extracted update package (double-click update-client.bat).
+
+  What it does:
+    1. Finds the installed app (packaged "Negoce Launcher" or source folder)
+    2. Stops the launcher and the backend/frontend (ports 3000 / 4000)
+    3. Backs up the PostgreSQL database (pg_dump from the Docker container)
+    4. Backs up the current backend\dist and frontend\build
+    5. Installs the new version (rolls back automatically if it fails)
+    6. Starts the launcher again and checks the backend health
+
+  The database schema is upgraded automatically when the backend starts
+  (new columns are added, existing invoices get an invoice number).
+  backend\.env and all data are kept as they are.
+
+  Options:
+    -AppDir "C:\...\Negoce Launcher"   install folder (asked if not found)
+    -SkipDbBackup                      do not dump the database
+    -NoStart                           do not restart the app at the end
+#>
+param(
+  [string]$AppDir = "",
+  [switch]$SkipDbBackup,
+  [switch]$NoStart
+)
+
+$ErrorActionPreference = "Stop"
+$Pkg = $PSScriptRoot
+
+function Step($msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Cyan }
+function Ok($msg)   { Write-Host "    $msg" -ForegroundColor Green }
+function Warn($msg) { Write-Host "    $msg" -ForegroundColor Yellow }
+
+function Confirm-Continue($question) {
+  $a = Read-Host "$question (y/N)"
+  return ($a -match '^(y|yes|o|oui)$')
+}
+
+# ------------------------------------------------------------------ package check
+foreach ($p in @("$Pkg\backend\dist\main.js", "$Pkg\frontend\build\server\index.js")) {
+  if (-not (Test-Path $p)) { throw "This update package is incomplete: $p is missing." }
+}
+if (Test-Path "$Pkg\VERSION.txt") { Get-Content "$Pkg\VERSION.txt" | ForEach-Object { Write-Host $_ } }
+
+# ------------------------------------------------------------------ 1. locate install
+Step "Locating the installed application"
+
+function Resolve-Install([string]$dir) {
+  if (-not $dir -or -not (Test-Path $dir)) { return $null }
+  $dir = (Resolve-Path $dir).Path
+  # packaged with electron-builder:  <dir>\Negoce Launcher.exe + <dir>\resources\backend
+  if (Test-Path "$dir\resources\backend\dist") {
+    return @{ Mode = "packaged"; Root = $dir; Runtime = "$dir\resources"; Exe = "$dir\Negoce Launcher.exe" }
+  }
+  # source folder started with "npm run launcher":  <dir>\backend + <dir>\frontend
+  if ((Test-Path "$dir\backend\package.json") -and (Test-Path "$dir\frontend\package.json")) {
+    return @{ Mode = "source"; Root = $dir; Runtime = $dir; Exe = $null }
+  }
+  # user pointed at the resources folder itself
+  if ((Split-Path $dir -Leaf) -eq "resources" -and (Test-Path "$dir\backend\dist")) {
+    return Resolve-Install (Split-Path $dir -Parent)
+  }
+  return $null
+}
+
+$candidates = @()
+if ($AppDir) { $candidates += $AppDir }
+$running = Get-Process -Name "Negoce Launcher" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($running -and $running.Path) { $candidates += (Split-Path $running.Path -Parent) }
+$candidates += @(
+  "$env:LOCALAPPDATA\Programs\Negoce Launcher",
+  "$env:ProgramFiles\Negoce Launcher",
+  "$env:USERPROFILE\Desktop\Negoce Launcher",
+  "$env:USERPROFILE\Desktop\win-unpacked",
+  "$env:USERPROFILE\Desktop\Negoce",
+  "C:\Negoce", "D:\Negoce"
+)
+
+$Install = $null
+foreach ($c in $candidates) { $Install = Resolve-Install $c; if ($Install) { break } }
+while (-not $Install) {
+  $typed = Read-Host "Install folder not found. Paste the folder that contains 'Negoce Launcher.exe' (or the project folder)"
+  if (-not $typed) { throw "No install folder given." }
+  $Install = Resolve-Install ($typed.Trim('"', ' '))
+  if (-not $Install) { Warn "Not a Negoce install: $typed" }
+}
+
+$Runtime     = $Install.Runtime
+$BackendDir  = "$Runtime\backend"
+$FrontendDir = "$Runtime\frontend"
+Ok "Found ($($Install.Mode)): $($Install.Root)"
+
+if (-not (Test-Path "$BackendDir\.env")) { Warn "backend\.env not found - the app may not start. It is NOT touched by this update." }
+
+# ------------------------------------------------------------------ 2. stop app
+Step "Stopping the application"
+
+Get-Process -Name "Negoce Launcher" -ErrorAction SilentlyContinue | ForEach-Object {
+  Write-Host "    stopping launcher (pid $($_.Id))"
+  Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+}
+if ($Install.Mode -eq "source") {
+  Get-Process -Name "electron" -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.StartsWith($Install.Root, [StringComparison]::OrdinalIgnoreCase) } |
+    ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+}
+
+foreach ($port in 3000, 4000) {
+  $conns = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue
+  foreach ($c in $conns) {
+    $proc = Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+    if ($proc -and $proc.ProcessName -eq "node") {
+      Write-Host "    stopping node on port $port (pid $($proc.Id))"
+      Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+    } elseif ($proc) {
+      Warn "port $port is used by '$($proc.ProcessName)' (pid $($proc.Id)) - not stopped"
+    }
+  }
+}
+Start-Sleep -Seconds 2
+Ok "Stopped"
+
+# ------------------------------------------------------------------ 3. database backup
+$Stamp     = Get-Date -Format "yyyyMMdd-HHmmss"
+$BackupDir = Join-Path $Install.Root "update-backups\$Stamp"
+New-Item -ItemType Directory -Force $BackupDir | Out-Null
+
+function Read-DotEnv([string]$file) {
+  $h = @{}
+  if (Test-Path $file) {
+    foreach ($line in Get-Content $file) {
+      if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$') {
+        $h[$Matches[1]] = $Matches[2].Trim('"', "'")
+      }
+    }
+  }
+  return $h
+}
+
+function Get-DockerExe {
+  $cmd = Get-Command docker -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  $p = "$env:ProgramFiles\Docker\Docker\resources\bin\docker.exe"
+  if (Test-Path $p) { return $p }
+  return $null
+}
+
+function Test-Docker($docker) {
+  & $docker info *> $null
+  return ($LASTEXITCODE -eq 0)
+}
+
+if ($SkipDbBackup) {
+  Warn "Database backup skipped (-SkipDbBackup)"
+} else {
+  Step "Backing up the database"
+  $dbOk = $false
+  try {
+    $docker = Get-DockerExe
+    if (-not $docker) { throw "Docker is not installed or not in PATH." }
+
+    if (-not (Test-Docker $docker)) {
+      $desk = "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe"
+      if (Test-Path $desk) { Write-Host "    starting Docker Desktop..."; Start-Process $desk }
+      for ($i = 0; $i -lt 40 -and -not (Test-Docker $docker); $i++) { Start-Sleep -Seconds 3 }
+      if (-not (Test-Docker $docker)) { throw "Docker Desktop is not running." }
+    }
+
+    $compose = @("$Runtime\docker-compose.yml", "$BackendDir\docker-compose.yml") |
+      Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $compose) { throw "docker-compose.yml not found." }
+
+    & $docker compose -f $compose up -d database | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not start the database container." }
+
+    $envVars = Read-DotEnv "$BackendDir\.env"
+    $dbUser  = $envVars["DATABASE_USER"]
+    $dbName  = $envVars["DATABASE_NAME"]
+    $userArg = if ($dbUser) { $dbUser } else { '$POSTGRES_USER' }
+    $nameArg = if ($dbName) { $dbName } else { '$POSTGRES_DB' }
+
+    $ready = $false
+    for ($i = 0; $i -lt 30; $i++) {
+      & $docker compose -f $compose exec -T database sh -c "pg_isready -U $userArg" *> $null
+      if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+      Start-Sleep -Seconds 2
+    }
+    if (-not $ready) { throw "The database did not become ready." }
+
+    & $docker compose -f $compose exec -T database sh -c "pg_dump -U $userArg -d $nameArg -Fc -f /tmp/negoce-backup.dump"
+    if ($LASTEXITCODE -ne 0) { throw "pg_dump failed." }
+
+    $dumpFile = Join-Path $BackupDir "database.dump"
+    & $docker compose -f $compose cp "database:/tmp/negoce-backup.dump" $dumpFile
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dumpFile) -or (Get-Item $dumpFile).Length -eq 0) {
+      throw "Could not copy the dump out of the container."
+    }
+    & $docker compose -f $compose exec -T database rm -f /tmp/negoce-backup.dump *> $null
+
+    Ok "Saved $dumpFile ($([math]::Round((Get-Item $dumpFile).Length / 1KB)) KB)"
+    $dbOk = $true
+  } catch {
+    Warn "Database backup failed: $($_.Exception.Message)"
+  }
+  if (-not $dbOk -and -not (Confirm-Continue "Continue the update WITHOUT a database backup?")) {
+    throw "Update cancelled. Nothing was changed."
+  }
+}
+
+# ------------------------------------------------------------------ 4. file backup
+Step "Backing up the current version to $BackupDir"
+$toBackup = @(
+  @{ Src = "$BackendDir\dist";               Dst = "$BackupDir\backend\dist" },
+  @{ Src = "$BackendDir\package.json";       Dst = "$BackupDir\backend\package.json" },
+  @{ Src = "$BackendDir\package-lock.json";  Dst = "$BackupDir\backend\package-lock.json" },
+  @{ Src = "$FrontendDir\build";             Dst = "$BackupDir\frontend\build" },
+  @{ Src = "$FrontendDir\package.json";      Dst = "$BackupDir\frontend\package.json" },
+  @{ Src = "$FrontendDir\package-lock.json"; Dst = "$BackupDir\frontend\package-lock.json" }
+)
+foreach ($b in $toBackup) {
+  if (Test-Path $b.Src) {
+    New-Item -ItemType Directory -Force (Split-Path $b.Dst -Parent) | Out-Null
+    Copy-Item $b.Src $b.Dst -Recurse -Force
+  }
+}
+Ok "Done"
+
+# ------------------------------------------------------------------ 5. install
+function Restore-Backup {
+  Warn "Restoring the previous version..."
+  foreach ($b in $toBackup) {
+    if (Test-Path $b.Dst) {
+      if (Test-Path $b.Src) { Remove-Item $b.Src -Recurse -Force -ErrorAction SilentlyContinue }
+      Copy-Item $b.Dst $b.Src -Recurse -Force
+    }
+  }
+  Warn "Previous version restored."
+}
+
+function Get-FileHashOrEmpty([string]$f) {
+  if (Test-Path $f) { return (Get-FileHash $f -Algorithm SHA256).Hash }
+  return ""
+}
+
+function Update-Dependencies([string]$target, [string]$source, [string]$label) {
+  $old = Get-FileHashOrEmpty "$target\package-lock.json"
+  $new = Get-FileHashOrEmpty "$source\package-lock.json"
+  if ($new -and $old -eq $new -and (Test-Path "$target\node_modules")) {
+    Ok "$label dependencies unchanged"
+    return
+  }
+  Copy-Item "$source\package.json", "$source\package-lock.json" $target -Force
+  Write-Host "    installing $label dependencies (needs internet)..."
+  Push-Location $target
+  try {
+    & npm.cmd install --no-audit --no-fund --loglevel=error
+    if ($LASTEXITCODE -ne 0) { throw "npm install failed for $label" }
+  } finally { Pop-Location }
+  Ok "$label dependencies installed"
+}
+
+Step "Installing the new version"
+try {
+  if (Test-Path "$BackendDir\dist") { Remove-Item "$BackendDir\dist" -Recurse -Force }
+  Copy-Item "$Pkg\backend\dist" "$BackendDir\dist" -Recurse -Force
+  Ok "backend\dist updated"
+
+  if (Test-Path "$FrontendDir\build") { Remove-Item "$FrontendDir\build" -Recurse -Force }
+  Copy-Item "$Pkg\frontend\build" "$FrontendDir\build" -Recurse -Force
+  Ok "frontend\build updated"
+
+  if (Test-Path "$Pkg\backend\package-lock.json")  { Update-Dependencies $BackendDir  "$Pkg\backend"  "backend" }
+  if (Test-Path "$Pkg\frontend\package-lock.json") { Update-Dependencies $FrontendDir "$Pkg\frontend" "frontend" }
+
+  if (Test-Path "$Pkg\VERSION.txt") { Copy-Item "$Pkg\VERSION.txt" "$Runtime\VERSION.txt" -Force }
+} catch {
+  Write-Host "    ERROR: $($_.Exception.Message)" -ForegroundColor Red
+  Restore-Backup
+  throw "Update failed - the previous version was restored."
+}
+
+# ------------------------------------------------------------------ 6. restart
+if ($NoStart) {
+  Step "Update installed (not restarted, -NoStart)"
+  exit 0
+}
+
+Step "Starting the application"
+if ($Install.Mode -eq "packaged" -and (Test-Path $Install.Exe)) {
+  Start-Process -FilePath $Install.Exe -WorkingDirectory $Install.Root
+} else {
+  Start-Process -FilePath "npm.cmd" -ArgumentList "run", "launcher" -WorkingDirectory $Install.Root -WindowStyle Minimized
+}
+
+Write-Host "    waiting for the backend (first start upgrades the database)..."
+$healthy = $false
+for ($i = 0; $i -lt 60; $i++) {
+  try {
+    $r = Invoke-WebRequest "http://localhost:3000/api/health" -UseBasicParsing -TimeoutSec 3
+    if ($r.StatusCode -ge 200 -and $r.StatusCode -lt 400) { $healthy = $true; break }
+  } catch {}
+  Start-Sleep -Seconds 3
+}
+
+Write-Host ""
+if ($healthy) {
+  Write-Host "Update completed successfully. Open http://localhost:4000" -ForegroundColor Green
+} else {
+  Write-Host "The app was updated but the backend did not answer yet." -ForegroundColor Yellow
+  Write-Host "Check the launcher window logs. To go back to the previous version, copy" -ForegroundColor Yellow
+  Write-Host "  $BackupDir\backend\dist  and  $BackupDir\frontend\build" -ForegroundColor Yellow
+  Write-Host "back into $Runtime" -ForegroundColor Yellow
+}
+Write-Host "Backup folder: $BackupDir"

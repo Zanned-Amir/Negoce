@@ -17,9 +17,26 @@ import {
 import type { AppConfigData } from "@/features/app-config/types";
 import type { InvoiceData } from "@/features/invoice/types";
 
+const formatInvoiceNumberPreview = (
+  format: string,
+  padding: number,
+  seq: number,
+  date = new Date(),
+) => {
+  const fmt = format.trim() || "FA {YYYY}/{SEQ}";
+  const seqText = String(seq).padStart(Math.min(Math.max(padding || 1, 1), 10), "0");
+  const out = fmt
+    .replace(/\{YYYY\}/g, String(date.getFullYear()))
+    .replace(/\{YY\}/g, String(date.getFullYear()).slice(-2))
+    .replace(/\{MM\}/g, String(date.getMonth() + 1).padStart(2, "0"))
+    .replace(/\{SEQ\}/g, seqText);
+  return /\{SEQ\}/.test(fmt) ? out : `${out}${seqText}`;
+};
+
 const PREVIEW_INVOICE_DATA: InvoiceData = {
   meta: {
     blNum: "PREVIEW-BL-001",
+    invoiceNumber: "FA 2026/001",
     date: new Date().toLocaleDateString("fr-TN"),
     client: "CLI-001",
     magasin: "Client Preview",
@@ -42,15 +59,19 @@ const PREVIEW_INVOICE_DATA: InvoiceData = {
       produit: "Produit Demo",
       qty: 2,
       puHT: 10,
+      puNetHT: 10,
       puTTC: 11.9,
       tva: 19,
-      pTva: 1.9,
+      pTva: 3.8,
       total: 23.8,
+      brutHT: 20,
       totalHT: 20,
       remise: 0,
-      taux: "0%",
+      remisePct: 0,
+      taux: "",
     },
   ],
+  totalBrutHT: 20,
   totalHT: 20,
   totalTVA: 3.8,
   totalTTC: 23.8,
@@ -58,7 +79,7 @@ const PREVIEW_INVOICE_DATA: InvoiceData = {
   netAPayer: 24.8,
   timbre: 1,
   tvaMap: {
-    "19%": { base: 20, tva: 3.8 },
+    "19": { base: 20, tva: 3.8 },
   },
 };
 
@@ -76,6 +97,10 @@ export default function ConfigPage() {
     phone_number: "",
     adresse: "",
     is_under_maintenance: false,
+    invoice_number_format: "FA {YYYY}/{SEQ}",
+    invoice_seq_padding: 3,
+    invoice_seq_reset_yearly: true,
+    invoice_seq_start: 1,
   });
   const [showPreview, setShowPreview] = useState(false);
   const [templateVariant, setTemplateVariant] =
@@ -108,6 +133,12 @@ export default function ConfigPage() {
       phone_number: configQuery.data.phone_number ?? "",
       adresse: configQuery.data.adresse ?? "",
       is_under_maintenance: Boolean(configQuery.data.is_under_maintenance),
+      invoice_number_format:
+        configQuery.data.invoice_number_format ?? "FA {YYYY}/{SEQ}",
+      invoice_seq_padding: configQuery.data.invoice_seq_padding ?? 3,
+      invoice_seq_reset_yearly:
+        configQuery.data.invoice_seq_reset_yearly ?? true,
+      invoice_seq_start: configQuery.data.invoice_seq_start ?? 1,
     });
   }, [configQuery.data]);
 
@@ -120,8 +151,18 @@ export default function ConfigPage() {
       phone_number: form.phone_number,
       adresse: form.adresse,
       is_under_maintenance: form.is_under_maintenance,
+      invoice_number_format: form.invoice_number_format.trim() || undefined,
+      invoice_seq_padding: Number(form.invoice_seq_padding) || 3,
+      invoice_seq_reset_yearly: form.invoice_seq_reset_yearly,
+      invoice_seq_start: Math.max(1, Number(form.invoice_seq_start) || 1),
     });
   };
+
+  const numberPreview = formatInvoiceNumberPreview(
+    form.invoice_number_format,
+    Number(form.invoice_seq_padding),
+    Math.max(1, Number(form.invoice_seq_start) || 1),
+  );
 
   return (
     <div className="min-h-full bg-[#f4f8fb] p-4 md:p-6 space-y-4">
@@ -242,6 +283,108 @@ export default function ConfigPage() {
               onClick={saveConfig}
             >
               <Save size={14} /> Save defaults
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-[#d4e4ea]">
+        <CardHeader>
+          <CardTitle>Numérotation des factures</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="space-y-1.5 md:col-span-3">
+              <Label htmlFor="invoice_number_format">Format du numéro</Label>
+              <Input
+                id="invoice_number_format"
+                value={form.invoice_number_format}
+                placeholder="FA {YYYY}/{SEQ}"
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    invoice_number_format: event.target.value,
+                  }))
+                }
+              />
+              <p className="text-xs text-slate-500">
+                Variables : <code>{"{YYYY}"}</code> année,{" "}
+                <code>{"{YY}"}</code> année courte, <code>{"{MM}"}</code> mois,{" "}
+                <code>{"{SEQ}"}</code> numéro séquentiel. Exemple :{" "}
+                <code>{"FA {YYYY}/{SEQ}"}</code>
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="invoice_seq_padding">Nombre de chiffres</Label>
+              <Input
+                id="invoice_seq_padding"
+                type="number"
+                min={1}
+                max={10}
+                value={form.invoice_seq_padding}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    invoice_seq_padding: Number(event.target.value),
+                  }))
+                }
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="invoice_seq_start">Premier numéro</Label>
+              <Input
+                id="invoice_seq_start"
+                type="number"
+                min={1}
+                value={form.invoice_seq_start}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    invoice_seq_start: Number(event.target.value),
+                  }))
+                }
+              />
+              <p className="text-xs text-slate-500">
+                Utilisé si aucune facture n'existe encore (ou si plus grand que
+                le dernier numéro).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Remise à zéro</Label>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full justify-start"
+                onClick={() =>
+                  setForm((prev) => ({
+                    ...prev,
+                    invoice_seq_reset_yearly: !prev.invoice_seq_reset_yearly,
+                  }))
+                }
+              >
+                {form.invoice_seq_reset_yearly
+                  ? "Chaque année (001 au 1er janvier)"
+                  : "Jamais (numérotation continue)"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-3">
+            <p className="text-sm text-slate-600">
+              Aperçu :{" "}
+              <span className="font-semibold text-slate-900">
+                {numberPreview}
+              </span>
+            </p>
+            <Button
+              className="bg-[#0f7a8a] hover:bg-[#0d6674] text-white"
+              disabled={updateConfig.isPending}
+              onClick={saveConfig}
+            >
+              <Save size={14} /> Enregistrer
             </Button>
           </div>
         </CardContent>

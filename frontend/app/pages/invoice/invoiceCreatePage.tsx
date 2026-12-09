@@ -1,7 +1,10 @@
 import PageHeader from "@/components/common/PageHeader";
 import { Button } from "@/components/ui/button";
 import { usePublicAppConfig } from "@/features/app-config/hooks";
-import { useCreateInvoice } from "@/features/invoice/hooks";
+import {
+  useCreateInvoice,
+  useNextInvoiceNumber,
+} from "@/features/invoice/hooks";
 import { parsedInvoiceToPayload } from "@/features/invoice/mappers";
 import InvoiceTemplate from "@/features/invoice/components/InvoiceTemplate";
 import type {
@@ -19,7 +22,7 @@ import {
   Save,
   Upload,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useReactToPrint } from "react-to-print";
 
@@ -85,9 +88,30 @@ export default function InvoiceCreatePage() {
   const createInvoice = useCreateInvoice();
   const publicConfigQuery = usePublicAppConfig();
 
+  // Invoice number proposed by the backend (format set in Configuration).
+  // The user may override it; an untouched field follows the date's year.
+  const [invoiceNumberTouched, setInvoiceNumberTouched] = useState(false);
+  const nextNumberQuery = useNextInvoiceNumber(
+    data ? toISODate(data.meta.date) || undefined : undefined,
+    !!data,
+  );
+  const suggestedNumber = nextNumberQuery.data?.invoice_number;
+
+  useEffect(() => {
+    if (!suggestedNumber || invoiceNumberTouched) return;
+    setData((prev) =>
+      prev && prev.meta.invoiceNumber !== suggestedNumber
+        ? { ...prev, meta: { ...prev.meta, invoiceNumber: suggestedNumber } }
+        : prev,
+    );
+  }, [suggestedNumber, invoiceNumberTouched]);
+
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: data?.meta.blNum ? `Facture-${data.meta.blNum}` : "Facture",
+    documentTitle:
+      data?.meta.invoiceNumber || data?.meta.blNum
+        ? `Facture-${(data.meta.invoiceNumber || data.meta.blNum).replace(/[\\/:*?"<>|\s]+/g, "-")}`
+        : "Facture",
   });
 
   const handleMetaChange = (patch: Partial<InvoiceMeta>) => {
@@ -104,6 +128,7 @@ export default function InvoiceCreatePage() {
       const mode = parsed.meta.magasin ? "magasin" : "client";
       setBilledToMode(mode);
       originalMagasinRef.current = parsed.meta.magasin || "";
+      setInvoiceNumberTouched(false);
 
       setData({
         ...parsed,
@@ -150,7 +175,10 @@ export default function InvoiceCreatePage() {
     console.log("Submitting invoice with payload:", payload);
 
     createInvoice.mutate(payload, {
-      onSuccess: (created) => navigate(`/invoice/${created.id}`),
+      onSuccess: (created) => {
+        void nextNumberQuery.refetch();
+        navigate(`/invoice/${created.id}`);
+      },
     });
   };
 
@@ -360,7 +388,8 @@ export default function InvoiceCreatePage() {
       {data && !loading && (
         <div className="space-y-3">
           <div className="rounded-xl border border-[#d4e4ea] bg-white px-4 py-3 text-sm text-slate-600">
-            BL {data.meta.blNum} — {data.items.length} articles — Overwrite:{" "}
+            {data.meta.invoiceNumber || "—"} — BL {data.meta.blNum} —{" "}
+            {data.items.length} articles — Overwrite:{" "}
             {overwriteExisting ? "Yes" : "No"} — Template: {templateVariant} —
             Print: {printFriendly ? "B/W" : "Color"}
           </div>
@@ -386,6 +415,42 @@ export default function InvoiceCreatePage() {
               {showHeader && (
                 <div className="px-4 pb-4">
                   <div className="grid grid-cols-1 gap-3 text-sm">
+                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                      <span className="text-slate-600 whitespace-nowrap">
+                        N° Facture
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          className="border rounded px-3 py-2 w-full font-semibold"
+                          value={data.meta.invoiceNumber || ""}
+                          placeholder={
+                            nextNumberQuery.isLoading
+                              ? "Génération..."
+                              : "Automatique"
+                          }
+                          onChange={(e) => {
+                            setInvoiceNumberTouched(true);
+                            handleMetaChange({ invoiceNumber: e.target.value });
+                          }}
+                        />
+                        {invoiceNumberTouched && suggestedNumber && (
+                          <button
+                            type="button"
+                            title="Revenir au numéro automatique"
+                            onClick={() => {
+                              setInvoiceNumberTouched(false);
+                              handleMetaChange({
+                                invoiceNumber: suggestedNumber,
+                              });
+                            }}
+                            className="text-xs whitespace-nowrap rounded border px-2 text-[#0f7a8a] hover:bg-cyan-50"
+                          >
+                            Auto
+                          </button>
+                        )}
+                      </div>
+                    </label>
+
                     <label className="grid grid-cols-[140px_1fr] items-center gap-2">
                       <span className="text-slate-600 whitespace-nowrap">
                         BL N°
@@ -544,44 +609,6 @@ export default function InvoiceCreatePage() {
                       />
                     </label>
 
-                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                      <span className="text-slate-600 whitespace-nowrap">
-                        Commercial
-                      </span>
-                      <input
-                        className="border rounded px-3 py-2 w-full"
-                        value={data.meta.commercial || ""}
-                        onChange={(e) =>
-                          handleMetaChange({ commercial: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                      <span className="text-slate-600 whitespace-nowrap">
-                        GSM Commercial
-                      </span>
-                      <input
-                        className="border rounded px-3 py-2 w-full"
-                        value={data.meta.commercial_gsm || ""}
-                        onChange={(e) =>
-                          handleMetaChange({ commercial_gsm: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                      <span className="text-slate-600 whitespace-nowrap">
-                        Matricule Camion
-                      </span>
-                      <input
-                        className="border rounded px-3 py-2 w-full"
-                        value={data.meta.v_matricule || ""}
-                        onChange={(e) =>
-                          handleMetaChange({ v_matricule: e.target.value })
-                        }
-                      />
-                    </label>
                   </div>
                 </div>
               )}

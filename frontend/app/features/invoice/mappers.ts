@@ -1,6 +1,8 @@
+import { computeTotals } from "./calc";
 import type {
   CreateInvoicePayload,
   InvoiceData,
+  InvoiceItem,
   InvoiceItemRecord,
   InvoiceMeta,
   InvoiceRecord,
@@ -56,12 +58,11 @@ export function parsedInvoiceToPayload(
   overwriteExisting: boolean,
 ): CreateInvoicePayload {
   return {
-    bl_number: data.meta.blNum,
+    bl_number: data.meta.blNum.trim(),
+    invoice_number: data.meta.invoiceNumber?.trim() || undefined,
     date: toISODate(data.meta.date),
-    commercial: data.meta.commercial,
-    commercial_code: data.meta.commercial,
-    commercial_gsm: data.meta.commercial_gsm || undefined, // ✅
-    v_matricule: data.meta.v_matricule || undefined, // ✅
+    commercial: data.meta.commercial || undefined,
+    commercial_code: data.meta.commercial || undefined,
     sous_societe: data.meta.company,
     customer_code:
       data.meta.codeClient?.trim() ||
@@ -76,6 +77,7 @@ export function parsedInvoiceToPayload(
     gouvernorat: data.meta.gouvern || undefined,
     matricule_fiscale: data.meta.mf || undefined,
     rc: data.meta.rc || undefined,
+    // informative — the backend recomputes all totals
     total_ht: toNumber(data.totalHT),
     total_tva: toNumber(data.totalTVA),
     total_ttc: toNumber(data.totalTTC),
@@ -84,33 +86,43 @@ export function parsedInvoiceToPayload(
       code: item.code,
       produit: item.produit,
       qty: toNumber(item.qty),
-      pu_ht: toNumber(item.puHT),
-      pu_ttc: toNumber(item.puTTC),
+      pu_ht: toNumber(item.puHT), // gross unit price HT
       tva: toNumber(item.tva),
-      p_tva: toNumber(item.pTva),
-      total: toNumber(item.total),
+      remise_pct: toNumber(item.remisePct),
       total_ht: toNumber(item.totalHT),
-      remise: toNumber(item.remise),
-      taux: item.taux,
+      brand: item.brand || undefined,
+      famille: item.famille || undefined,
     })),
     overwrite_existing: overwriteExisting,
   };
 }
 
-const itemRecordToViewItem = (item: InvoiceItemRecord, index: number) => ({
-  index: index + 1,
-  code: toText(item.product_code),
-  produit: toText(item.designation),
-  qty: toNumber(item.quantity),
-  puHT: toNumber(item.pu_ht),
-  puTTC: toNumber(item.pu_ttc),
-  tva: toNumber(item.tva_rate),
-  pTva: toNumber(item.tva_montant),
-  total: toNumber(item.total_ttc),
-  totalHT: toNumber(item.total_ht),
-  remise: toNumber(item.remise_pct),
-  taux: `${toNumber(item.remise_pct)}%`,
-});
+const itemRecordToViewItem = (
+  item: InvoiceItemRecord,
+  index: number,
+): InvoiceItem => {
+  const puHT = toNumber(item.pu_ht);
+  const remisePct = toNumber(item.remise_pct);
+  const totalHT = toNumber(item.total_ht);
+  const remise = toNumber(item.remise_montant);
+  return {
+    index: index + 1,
+    code: toText(item.product_code),
+    produit: toText(item.designation),
+    qty: toNumber(item.quantity),
+    puHT,
+    puNetHT: Math.round(puHT * (1 - remisePct / 100) * 1000) / 1000,
+    puTTC: toNumber(item.pu_ttc),
+    tva: toNumber(item.tva_rate),
+    pTva: toNumber(item.tva_montant),
+    total: toNumber(item.total_ttc),
+    brutHT: Math.round((totalHT + remise) * 1000) / 1000,
+    totalHT,
+    remise,
+    remisePct,
+    taux: remisePct ? `${remisePct}%` : "",
+  };
+};
 
 export function invoiceRecordToTemplateData(
   record: InvoiceRecord,
@@ -119,6 +131,7 @@ export function invoiceRecordToTemplateData(
 
   const meta: InvoiceMeta = {
     blNum: toText(record.bl_number),
+    invoiceNumber: toText(record.invoice_number),
     date: toISODate(record.date ?? ""),
     client: toText(customer?.name),
     codeClient: toText(customer?.code),
@@ -129,8 +142,6 @@ export function invoiceRecordToTemplateData(
     rc: toText(customer?.rc),
     company: toText(record.sous_societe),
     commercial: toText(record.commercial),
-    commercial_gsm: toText(record.commercial_gsm), // ✅
-    v_matricule: toText(record.v_matricule), // ✅
     localite: toText(customer?.localite),
     gouvern: toText(customer?.gouvernorat),
     declarant: "",
@@ -138,42 +149,21 @@ export function invoiceRecordToTemplateData(
   };
 
   const items = (record.items ?? []).map(itemRecordToViewItem);
+  // per-rate TVA table is derived from the saved lines (same rule as backend)
+  const { tvaMap } = computeTotals(items);
+  const totalRemise = toNumber(record.total_remise);
+  const totalHT = toNumber(record.total_ht);
 
   return {
     meta,
     items,
-    totalHT: toNumber(record.total_ht),
+    totalBrutHT: Math.round((totalHT + totalRemise) * 1000) / 1000,
+    totalHT,
     totalTVA: toNumber(record.total_tva),
     totalTTC: toNumber(record.total_ttc),
-    totalRemise: 0,
+    totalRemise,
     netAPayer: toNumber(record.net_a_payer),
     timbre: toNumber(record.timbre_fiscal),
-    tvaMap: buildTvaMapFromItems(items),
+    tvaMap,
   };
-}
-
-export function buildTvaMapFromItems(
-  items: {
-    tva?: number | string;
-    totalHT?: number | string;
-    pTva?: number | string;
-  }[],
-) {
-  return items.reduce<Record<string, { base: number; tva: number }>>(
-    (acc, item) => {
-      const rate = String(toNumber(item.tva));
-      const base = toNumber(item.totalHT);
-      const tva = toNumber(item.pTva);
-
-      if (!acc[rate]) {
-        acc[rate] = { base: 0, tva: 0 };
-      }
-
-      acc[rate].base += base;
-      acc[rate].tva += tva;
-
-      return acc;
-    },
-    {},
-  );
 }

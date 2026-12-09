@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Route } from "./+types/DashbaordPage";
 import {
   Area,
@@ -55,6 +55,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type {
   AnalyticsPeriod,
+  AnalyticsRange,
   AnalyticsStatusFilter,
 } from "@/features/analytics/types";
 import type { InvoiceStatus } from "@/features/invoice/types";
@@ -89,6 +90,40 @@ const statusBadgeVariant: Record<
   active: "default",
   cancelled: "destructive",
 };
+
+// ─── Date range helpers ──────────────────────────────────────────────────────
+const pad = (n: number) => String(n).padStart(2, "0");
+const isoDay = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const isoMonth = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+const lastDayOfMonth = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number);
+  return `${ym}-${pad(new Date(y, m, 0).getDate())}`;
+};
+
+function buildRange(
+  period: AnalyticsPeriod,
+  days: { from: string; to: string },
+  months: { from: string; to: string },
+  years: { from: number; to: number },
+): AnalyticsRange {
+  if (period === "daily") {
+    return { from: days.from || undefined, to: days.to || undefined };
+  }
+  if (period === "monthly") {
+    return {
+      from: months.from ? `${months.from}-01` : undefined,
+      to: months.to ? lastDayOfMonth(months.to) : undefined,
+    };
+  }
+  return {
+    from: years.from ? `${years.from}-01-01` : undefined,
+    to: years.to ? `${years.to}-12-31` : undefined,
+  };
+}
+
+const pickerClass =
+  "h-8 rounded-md border bg-background px-2 text-xs tabular-nums";
 
 // ─── KPI Card ────────────────────────────────────────────────────────────────
 function KpiCard({
@@ -137,9 +172,28 @@ export default function DashboardPage() {
     cancelled: t("dashboard.status.cancelled"),
   };
 
-  const kpisQuery = useInvoiceAnalyticsKpis();
-  const trendQuery = useInvoiceAnalyticsTrend(period, status);
-  const summaryQuery = useInvoiceAnalyticsSummary(period, status);
+  const today = new Date();
+  const [days, setDays] = useState({
+    from: isoDay(new Date(today.getFullYear(), today.getMonth(), 1)),
+    to: isoDay(today),
+  });
+  const [months, setMonths] = useState({
+    from: `${today.getFullYear()}-01`,
+    to: isoMonth(today),
+  });
+  const [years, setYears] = useState({
+    from: today.getFullYear() - 4,
+    to: today.getFullYear(),
+  });
+
+  const range = useMemo(
+    () => buildRange(period, days, months, years),
+    [period, days, months, years],
+  );
+
+  const kpisQuery = useInvoiceAnalyticsKpis(range, status);
+  const trendQuery = useInvoiceAnalyticsTrend(period, status, range);
+  const summaryQuery = useInvoiceAnalyticsSummary(period, status, range);
 
   const trendSeries = trendQuery.data?.series ?? [];
   const distribution = summaryQuery.data?.distribution ?? [];
@@ -189,6 +243,83 @@ export default function DashboardPage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
+
+          {/* ── Date / month / year selection ── */}
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {period === "daily" && (
+              <>
+                <span>Du</span>
+                <input
+                  type="date"
+                  className={pickerClass}
+                  value={days.from}
+                  max={days.to || undefined}
+                  onChange={(e) =>
+                    setDays((p) => ({ ...p, from: e.target.value }))
+                  }
+                />
+                <span>au</span>
+                <input
+                  type="date"
+                  className={pickerClass}
+                  value={days.to}
+                  min={days.from || undefined}
+                  onChange={(e) =>
+                    setDays((p) => ({ ...p, to: e.target.value }))
+                  }
+                />
+              </>
+            )}
+            {period === "monthly" && (
+              <>
+                <span>De</span>
+                <input
+                  type="month"
+                  className={pickerClass}
+                  value={months.from}
+                  max={months.to || undefined}
+                  onChange={(e) =>
+                    setMonths((p) => ({ ...p, from: e.target.value }))
+                  }
+                />
+                <span>à</span>
+                <input
+                  type="month"
+                  className={pickerClass}
+                  value={months.to}
+                  min={months.from || undefined}
+                  onChange={(e) =>
+                    setMonths((p) => ({ ...p, to: e.target.value }))
+                  }
+                />
+              </>
+            )}
+            {period === "yearly" && (
+              <>
+                <span>De</span>
+                <input
+                  type="number"
+                  className={`${pickerClass} w-20`}
+                  value={years.from}
+                  min={2000}
+                  max={years.to}
+                  onChange={(e) =>
+                    setYears((p) => ({ ...p, from: Number(e.target.value) }))
+                  }
+                />
+                <span>à</span>
+                <input
+                  type="number"
+                  className={`${pickerClass} w-20`}
+                  value={years.to}
+                  min={years.from}
+                  onChange={(e) =>
+                    setYears((p) => ({ ...p, to: Number(e.target.value) }))
+                  }
+                />
+              </>
+            )}
+          </div>
 
           <Separator orientation="vertical" className="h-8 hidden sm:block" />
 
@@ -563,9 +694,14 @@ export default function DashboardPage() {
               </TableHeader>
               <TableBody>
                 {recentInvoices.slice(0, 10).map((inv) => (
-                  <TableRow key={inv.bl_number}>
+                  <TableRow key={inv.id}>
                     <TableCell className="font-medium">
-                      {inv.bl_number}
+                      {inv.invoice_number || inv.bl_number}
+                      {inv.invoice_number && (
+                        <span className="block text-[10px] text-muted-foreground">
+                          BL {inv.bl_number}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
                       {new Date(inv.date).toLocaleDateString("fr-TN")}

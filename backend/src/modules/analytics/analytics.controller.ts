@@ -13,8 +13,12 @@ export class AnalyticsController {
 
   @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])
   @Get('invoices/kpis')
-  async getInvoicesKpis() {
-    return await this.analyticsService.getInvoiceKpis();
+  async getInvoicesKpis(
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('status') status: StatusFilter = 'all',
+  ) {
+    return await this.analyticsService.getInvoiceKpis(from, to, status);
   }
 
   @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])
@@ -22,8 +26,10 @@ export class AnalyticsController {
   async getInvoicesTrend(
     @Query('period') period: AnalyticsPeriod = 'monthly',
     @Query('status') status: StatusFilter = 'all',
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    return await this.analyticsService.getInvoiceTrend(period, status);
+    return await this.analyticsService.getInvoiceTrend(period, status, from, to);
   }
 
   @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])
@@ -31,7 +37,9 @@ export class AnalyticsController {
   async getInvoicesSummary(
     @Query('period') period: AnalyticsPeriod = 'monthly',
     @Query('status') status: StatusFilter = 'all',
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
-    return await this.analyticsService.getInvoiceSummary(period, status);
+    return await this.analyticsService.getInvoiceSummary(period, status, from, to);
   }
 }

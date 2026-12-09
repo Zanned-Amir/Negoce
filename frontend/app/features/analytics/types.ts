@@ -3,6 +3,12 @@ import type { InvoiceStatus } from "@/features/invoice/types";
 export type AnalyticsPeriod = "daily" | "monthly" | "yearly";
 export type AnalyticsStatusFilter = "all" | InvoiceStatus;
 
+/** Inclusive date range, YYYY-MM-DD */
+export interface AnalyticsRange {
+  from?: string;
+  to?: string;
+}
+
 export interface InvoiceKpis {
   total_invoices: number;
   revenue_ht: number;
@@ -35,6 +41,7 @@ export interface SummaryDistributionItem {
 export interface RecentInvoiceSummary {
   id: number;
   bl_number: string;
+  invoice_number?: string | null;
   date: string;
   customer?: {
     id?: number;

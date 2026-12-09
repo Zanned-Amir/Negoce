@@ -3,6 +3,7 @@
 import { fmt, toWords } from "@/lib/utils/numberToWords";
 import type { AppConfigData } from "@/features/app-config/types";
 import type { InvoiceData, InvoiceMeta } from "../types";
+import { uniformRemiseLabel } from "../calc";
 
 export type InvoiceTemplateVariant = "classic" | "minimal" | "modern";
 
@@ -30,6 +31,7 @@ const normalizeSeq = (seq: string) => {
   return String(n).padStart(3, "0");
 };
 
+/** Legacy fallback when no invoice number exists yet. */
 const formatBlDisplay = (raw: string, dateStr?: string) => {
   const text = String(raw || "").trim();
   if (!text) return "";
@@ -59,6 +61,7 @@ export default function InvoiceTemplate({
   const {
     meta,
     items,
+    totalBrutHT,
     totalHT,
     totalTVA,
     totalTTC,
@@ -131,14 +134,10 @@ export default function InvoiceTemplate({
     { key: "puTTC", label: "Uni TTC", align: "text-center", width: "10%" },
   ] as const;
 
-  const formattedBl = formatBlDisplay(meta.blNum || "", meta.date);
+  const invoiceNumber =
+    meta.invoiceNumber?.trim() || formatBlDisplay(meta.blNum || "", meta.date);
   const billedToValue = billedToMode === "magasin" ? meta.magasin : meta.client;
-
-  const infoFields = [
-    { label: "Commercial", value: meta.commercial },
-    { label: "Matricule Camion", value: meta.v_matricule },
-    { label: "GSM", value: meta.commercial_gsm },
-  ].filter((f) => f.value && String(f.value).trim());
+  const remiseLabel = uniformRemiseLabel(items);
 
   const fillerCount = Math.max(0, MIN_ROWS - items.length);
 
@@ -163,15 +162,6 @@ export default function InvoiceTemplate({
         className="w-full min-w-0 bg-transparent text-right outline-none border-b border-dashed border-gray-300 focus:border-[#0f7a8a]"
       />
     );
-  };
-
-  const getRemPct = (item: (typeof items)[number]) => {
-    if (item.taux && item.taux.trim()) {
-      const pct = parseFloat(item.taux.replace("%", "").trim());
-      return Number.isFinite(pct) ? pct : 0;
-    }
-    if (item.remise && Number.isFinite(item.remise)) return item.remise;
-    return 0;
   };
 
   const B: React.CSSProperties = { border: "0.3px solid #000" };
@@ -464,20 +454,17 @@ export default function InvoiceTemplate({
             {docType === "default" ? (
               <>
                 <div
-                  className={`text-xl font-semibold leading-none ${inkHeading}`}
-                >
-                  BL / Facture N°
-                </div>
-                <div
-                  className={`text-lg font-semibold leading-none mt-0.5 ${
+                  className={`text-xl font-semibold leading-none ${
                     printFriendly ? "text-black" : "text-orange-500"
                   }`}
                 >
-                  {formattedBl}
+                  {invoiceNumber}
                 </div>
-                <div className="text-[9px] text-gray-400 leading-none mt-0.5">
-                  {meta.blNum}
-                </div>
+                {meta.blNum && (
+                  <div className="text-[10px] text-gray-500 leading-none mt-1">
+                    BL : {meta.blNum}
+                  </div>
+                )}
               </>
             ) : (
               <div
@@ -586,9 +573,7 @@ export default function InvoiceTemplate({
           </thead>
           <tbody>
             {items.map((item, idx) => {
-              const remisePct = getRemPct(item);
-              const puNetHT = item.puHT * (1 - remisePct / 100);
-              const montantHT = item.totalHT || puNetHT * item.qty;
+              const remisePct = item.remisePct || 0;
               return (
                 <tr key={item.index} className={"bg-white"} style={ROW_H}>
                   <td
@@ -619,13 +604,13 @@ export default function InvoiceTemplate({
                     className={`px-1 py-1 text-center font-bold ${inkHeading}`}
                     style={B}
                   >
-                    {remisePct > 0 ? `${remisePct}%` : "0%"}
+                    {`${remisePct}%`}
                   </td>
                   <td className="px-1 py-1 text-center" style={B}>
-                    {fmt(puNetHT, 3)}
+                    {fmt(item.puNetHT, 3)}
                   </td>
                   <td className="px-1 py-1 text-center font-semibold" style={B}>
-                    {fmt(montantHT, 3)}
+                    {fmt(item.totalHT, 3)}
                   </td>
                   <td className="px-1 py-1 text-center" style={B}>
                     {item.tva}%
@@ -707,27 +692,6 @@ export default function InvoiceTemplate({
               </tbody>
             </table>
 
-            {infoFields.length > 0 && (
-              <div
-                className="info-corner-box px-3 py-2"
-                style={{ fontSize: "15px" }}
-              >
-                <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.4">
-                  {infoFields.map((f) => (
-                    <div key={f.label} className="contents">
-                      <span className="whitespace-nowrap text-black-400 text-[8px]">
-                        {" "}
-                        {f.label} :
-                      </span>
-                      <span className="break-words text-[8px] text-black-400 font-medium">
-                        {" "}
-                        {f.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
           <div className="invoice-totals-right w-[34%] flex-shrink-0">
             <table
@@ -736,8 +700,11 @@ export default function InvoiceTemplate({
             >
               <tbody>
                 {[
-                  { label: "Total HT", value: fmt(totalHT) },
-                  { label: "Escompte 2%", value: fmt(totalRemise) },
+                  { label: "Total HT", value: fmt(totalBrutHT) },
+                  {
+                    label: remiseLabel ? `Remise ${remiseLabel}` : "Remise",
+                    value: fmt(totalRemise),
+                  },
                   { label: "Net HT", value: fmt(totalHT) },
                   { label: "Total TVA", value: fmt(totalTVA) },
                   { label: "Droit de timbre", value: fmt(timbre) },

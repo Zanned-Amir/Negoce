@@ -8,11 +8,13 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { InvoiceService } from './invoice.service';
 import { Customer } from '../customers/entities/customers.entity';
 import { Product } from '../products/entities/product.entity';
+import { AppConfigModule } from '../app-config/app-config.module';
 @Module({
   imports: [
     TypeOrmModule.forFeature([Invoice, InvoiceItem, Customer, Product]),
     CustomersModule,
     ProductsModule,
+    AppConfigModule,
   ],
   providers: [InvoiceService],
   controllers: [InvoiceController],

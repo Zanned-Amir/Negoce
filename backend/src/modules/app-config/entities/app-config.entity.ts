@@ -28,4 +28,18 @@ export class AppConfig extends NumericTimestampedEntity {
 
   @Column({ type: 'boolean', default: false })
   is_under_maintenance: boolean;
+
+  /** Invoice number format. Tokens: {YYYY} {YY} {MM} {SEQ} */
+  @Column({ type: 'varchar', default: 'FA {YYYY}/{SEQ}' })
+  invoice_number_format: string;
+
+  @Column({ type: 'int', default: 3 })
+  invoice_seq_padding: number;
+
+  @Column({ type: 'boolean', default: true })
+  invoice_seq_reset_yearly: boolean;
+
+  /** First sequence number used when no invoice exists yet in the period */
+  @Column({ type: 'int', default: 1 })
+  invoice_seq_start: number;
 }

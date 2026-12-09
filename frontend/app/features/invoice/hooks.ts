@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   createInvoice,
   fetchInvoiceById,
+  fetchNextInvoiceNumber,
   removeInvoice,
   updateInvoice,
   updateInvoiceStatus,
@@ -25,6 +26,15 @@ export function useInvoiceDetails(
     queryKey: QUERY_KEYS.invoice.detail(id ?? 0),
     queryFn: () => fetchInvoiceById(id as number),
     enabled: Number.isFinite(id) && options?.enabled !== false,
+  });
+}
+
+export function useNextInvoiceNumber(date?: string, enabled = true) {
+  return useQuery({
+    queryKey: ["invoice", "next-number", date ?? ""],
+    queryFn: () => fetchNextInvoiceNumber(date),
+    enabled,
+    staleTime: 0,
   });
 }
 

@@ -36,6 +36,29 @@ export class AnalyticsService {
     return 'all';
   }
 
+  private parseDay(value?: string): string | null {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    return Number.isNaN(new Date(value).getTime()) ? null : value;
+  }
+
+  /** Inclusive [from, to] range as YYYY-MM-DD; defaults to the period window. */
+  private resolveRange(period: AnalyticsPeriod, from?: string, to?: string) {
+    const start =
+      this.parseDay(from) ??
+      this.getWindowStart(period).toISOString().slice(0, 10);
+    const end = this.parseDay(to);
+    return { from: start, to: end };
+  }
+
+  private applyRange(
+    query: ReturnType<Repository<Invoice>['createQueryBuilder']>,
+    range: { from: string | null; to: string | null },
+  ) {
+    if (range.from) query.andWhere('invoice.date >= :from', { from: range.from });
+    if (range.to) query.andWhere('invoice.date <= :to', { to: range.to });
+    return query;
+  }
+
   private getWindowStart(period: AnalyticsPeriod): Date {
     const now = new Date();
     const copy = new Date(now);
@@ -75,27 +98,38 @@ export class AnalyticsService {
     };
   }
 
-  async getInvoiceKpis() {
-    const totalsRaw = await this.invoiceRepository
-      .createQueryBuilder('invoice')
-      .select('COUNT(invoice.id)', 'total_invoices')
-      .addSelect('COALESCE(SUM(invoice.total_ht), 0)', 'revenue_ht')
-      .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'net_a_payer')
-      .getRawOne();
+  async getInvoiceKpis(from?: string, to?: string, rawStatus = 'all') {
+    const status = this.normalizeStatus(rawStatus);
+    const range = {
+      from: this.parseDay(from),
+      to: this.parseDay(to),
+    };
 
-    const activeRaw = await this.invoiceRepository
-      .createQueryBuilder('invoice')
-      .select('COUNT(invoice.id)', 'count')
-      .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
-      .where('invoice.status = :status', { status: INVOICE_STATUS.ACTIVE })
-      .getRawOne();
+    const totalsQuery = this.applyRange(
+      this.invoiceRepository
+        .createQueryBuilder('invoice')
+        .select('COUNT(invoice.id)', 'total_invoices')
+        .addSelect('COALESCE(SUM(invoice.total_ht), 0)', 'revenue_ht')
+        .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'net_a_payer'),
+      range,
+    );
+    if (status !== 'all') {
+      totalsQuery.andWhere('invoice.status = :status', { status });
+    }
+    const totalsRaw = await totalsQuery.getRawOne();
 
-    const cancelledRaw = await this.invoiceRepository
-      .createQueryBuilder('invoice')
-      .select('COUNT(invoice.id)', 'count')
-      .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
-      .where('invoice.status = :status', { status: INVOICE_STATUS.CANCELLED })
-      .getRawOne();
+    const byStatus = async (s: InvoiceStatusType) =>
+      this.applyRange(
+        this.invoiceRepository
+          .createQueryBuilder('invoice')
+          .select('COUNT(invoice.id)', 'count')
+          .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
+          .where('invoice.status = :s', { s }),
+        range,
+      ).getRawOne();
+
+    const activeRaw = await byStatus(INVOICE_STATUS.ACTIVE);
+    const cancelledRaw = await byStatus(INVOICE_STATUS.CANCELLED);
 
     return {
       total_invoices: Number(totalsRaw?.total_invoices ?? 0),
@@ -112,10 +146,15 @@ export class AnalyticsService {
     };
   }
 
-  async getInvoiceTrend(rawPeriod: string, rawStatus: string) {
+  async getInvoiceTrend(
+    rawPeriod: string,
+    rawStatus: string,
+    from?: string,
+    to?: string,
+  ) {
     const period = this.normalizePeriod(rawPeriod);
     const status = this.normalizeStatus(rawStatus);
-    const startDate = this.getWindowStart(period);
+    const range = this.resolveRange(period, from, to);
     const bucket = this.getBucketSql(period);
 
     const query = this.invoiceRepository
@@ -127,11 +166,12 @@ export class AnalyticsService {
       .addSelect('COALESCE(SUM(invoice.total_tva), 0)', 'total_tva')
       .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'net_a_payer')
       .addSelect('COALESCE(AVG(invoice.net_a_payer), 0)', 'avg_invoice_value')
-      .where('invoice.date >= :startDate', { startDate })
+      .where('1 = 1')
       .groupBy('label')
       .addGroupBy('bucket_key')
       .orderBy('bucket_key', 'ASC');
 
+    this.applyRange(query, range);
     if (status !== 'all') {
       query.andWhere('invoice.status = :status', { status });
     }
@@ -141,6 +181,8 @@ export class AnalyticsService {
     return {
       period,
       status,
+      from: range.from,
+      to: range.to,
       series: rows.map((row) => ({
         label: row.label,
         invoice_count: Number(row.invoice_count ?? 0),
@@ -152,18 +194,24 @@ export class AnalyticsService {
     };
   }
 
-  async getInvoiceSummary(rawPeriod: string, rawStatus: string) {
+  async getInvoiceSummary(
+    rawPeriod: string,
+    rawStatus: string,
+    from?: string,
+    to?: string,
+  ) {
     const period = this.normalizePeriod(rawPeriod);
     const status = this.normalizeStatus(rawStatus);
-    const startDate = this.getWindowStart(period);
+    const range = this.resolveRange(period, from, to);
 
     const distQuery = this.invoiceRepository
       .createQueryBuilder('invoice')
       .select('invoice.status', 'status')
       .addSelect('COUNT(invoice.id)', 'count')
       .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'amount')
-      .where('invoice.date >= :startDate', { startDate })
+      .where('1 = 1')
       .groupBy('invoice.status');
+    this.applyRange(distQuery, range);
 
     if (status !== 'all') {
       distQuery.andWhere('invoice.status = :status', { status });
@@ -186,10 +234,11 @@ export class AnalyticsService {
     const recentQuery = this.invoiceRepository
       .createQueryBuilder('invoice')
       .leftJoinAndSelect('invoice.customer', 'customer')
-      .where('invoice.date >= :startDate', { startDate })
+      .where('1 = 1')
       .orderBy('invoice.date', 'DESC')
       .addOrderBy('invoice.created_at', 'DESC')
       .take(10);
+    this.applyRange(recentQuery, range);
 
     if (status !== 'all') {
       recentQuery.andWhere('invoice.status = :status', { status });
@@ -206,6 +255,7 @@ export class AnalyticsService {
       recent_invoices: recentInvoices.map((invoice) => ({
         id: invoice.id,
         bl_number: invoice.bl_number,
+        invoice_number: invoice.invoice_number,
         date: invoice.date,
         customer: {
           id: invoice.customer?.id,

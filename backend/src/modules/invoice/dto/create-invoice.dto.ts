@@ -19,29 +19,43 @@ export class CreateInvoiceItemDto {
   @IsNumber()
   qty: number;
 
+  /** gross unit price HT (before discount) */
   @IsNumber()
   pu_ht: number;
 
+  @IsOptional()
   @IsNumber()
-  pu_ttc: number;
+  pu_ttc?: number;
 
+  /** TVA rate in % */
   @IsNumber()
   tva: number;
 
+  /** discount rate in % */
+  @IsOptional()
   @IsNumber()
-  p_tva: number;
+  remise_pct?: number;
 
+  // ── informative only — totals are always recomputed on the server ──
+  @IsOptional()
   @IsNumber()
-  total: number;
+  p_tva?: number;
 
+  @IsOptional()
   @IsNumber()
-  total_ht: number;
+  total?: number;
 
+  @IsOptional()
   @IsNumber()
-  remise: number;
+  total_ht?: number;
 
+  @IsOptional()
+  @IsNumber()
+  remise?: number;
+
+  @IsOptional()
   @IsString()
-  taux: string;
+  taux?: string;
 
   @IsOptional()
   @IsString()
@@ -55,6 +69,11 @@ export class CreateInvoiceItemDto {
 export class CreateInvoiceDto {
   @IsString()
   bl_number: string;
+
+  /** Optional manual invoice number — generated from app config when empty */
+  @IsOptional()
+  @IsString()
+  invoice_number?: string;
 
   @IsDateString()
   date: string;
@@ -101,14 +120,17 @@ export class CreateInvoiceDto {
   @IsString()
   rc?: string;
 
+  @IsOptional()
   @IsNumber()
-  total_ht: number;
+  total_ht?: number;
 
+  @IsOptional()
   @IsNumber()
-  total_tva: number;
+  total_tva?: number;
 
+  @IsOptional()
   @IsNumber()
-  total_ttc: number;
+  total_ttc?: number;
 
   @IsOptional()
   @IsDateString()

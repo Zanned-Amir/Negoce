@@ -60,3 +60,17 @@ export async function updateInvoice({
 export async function removeInvoice(id: number) {
   await api.delete(`/invoices/${id}`);
 }
+
+export interface NextInvoiceNumber {
+  invoice_number: string;
+  invoice_seq: number;
+  invoice_year: number;
+}
+
+export async function fetchNextInvoiceNumber(date?: string) {
+  const response = await api.get<ApiResponse<NextInvoiceNumber>>(
+    "/invoices/next-number",
+    { params: date ? { date } : {} },
+  );
+  return response.data.data;
+}

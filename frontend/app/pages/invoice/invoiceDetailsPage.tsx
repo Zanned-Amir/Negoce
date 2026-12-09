@@ -115,6 +115,7 @@ export default function InvoiceDetailsPage() {
   const [docType, setDocType] = useState<InvoiceDocType>("default");
 
   const [blNumberValue, setBlNumberValue] = useState("");
+  const [invoiceNumberValue, setInvoiceNumberValue] = useState("");
   const [dateValue, setDateValue] = useState("");
   const [dueDateValue, setDueDateValue] = useState("");
 
@@ -129,6 +130,7 @@ export default function InvoiceDetailsPage() {
     magasinBackupRef.current = template.meta.magasin || "";
 
     setBlNumberValue(detailsQuery.data.bl_number ?? "");
+    setInvoiceNumberValue(detailsQuery.data.invoice_number ?? "");
     setDateValue(toInputDate(detailsQuery.data.date ?? ""));
     setDueDateValue(toInputDate(detailsQuery.data.date_echeance ?? ""));
   }, [detailsQuery.data]);
@@ -154,7 +156,7 @@ export default function InvoiceDetailsPage() {
   const handlePrint = useReactToPrint({
     contentRef: printRef,
     documentTitle: detailsQuery.data
-      ? `Facture-${detailsQuery.data.bl_number}`
+      ? `Facture-${(detailsQuery.data.invoice_number || detailsQuery.data.bl_number).replace(/[\\/:*?"<>|\s]+/g, "-")}`
       : "Facture",
   });
 
@@ -171,7 +173,7 @@ export default function InvoiceDetailsPage() {
         icon={<CircleCheckBig size={18} />}
         title={
           detailsQuery.data
-            ? `Facture BL ${detailsQuery.data.bl_number}`
+            ? `Facture ${detailsQuery.data.invoice_number ?? ""} — BL ${detailsQuery.data.bl_number}`
             : "Détails facture"
         }
         description="Consultez, imprimez et mettez a jour le statut"
@@ -357,6 +359,20 @@ export default function InvoiceDetailsPage() {
                 <div className="grid grid-cols-1 gap-3 text-sm">
                   <label className="grid grid-cols-[140px_1fr] items-center gap-2">
                     <span className="text-slate-600 whitespace-nowrap">
+                      N° Facture
+                    </span>
+                    <Input
+                      className="font-semibold"
+                      value={invoiceNumberValue}
+                      onChange={(e) => {
+                        setInvoiceNumberValue(e.target.value);
+                        handleMetaChange({ invoiceNumber: e.target.value });
+                      }}
+                    />
+                  </label>
+
+                  <label className="grid grid-cols-[140px_1fr] items-center gap-2">
+                    <span className="text-slate-600 whitespace-nowrap">
                       BL N°
                     </span>
                     <Input
@@ -508,44 +524,6 @@ export default function InvoiceDetailsPage() {
                     />
                   </label>
 
-                  <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="text-slate-600 whitespace-nowrap">
-                      Commercial
-                    </span>
-                    <input
-                      className="border rounded px-3 py-2 w-full"
-                      value={data.meta.commercial || ""}
-                      onChange={(e) =>
-                        handleMetaChange({ commercial: e.target.value })
-                      }
-                    />
-                  </label>
-
-                  <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="text-slate-600 whitespace-nowrap">
-                      GSM Commercial
-                    </span>
-                    <input
-                      className="border rounded px-3 py-2 w-full"
-                      value={data.meta.commercial_gsm || ""}
-                      onChange={(e) =>
-                        handleMetaChange({ commercial_gsm: e.target.value })
-                      }
-                    />
-                  </label>
-
-                  <label className="grid grid-cols-[140px_1fr] items-center gap-2">
-                    <span className="text-slate-600 whitespace-nowrap">
-                      Matricule Camion
-                    </span>
-                    <input
-                      className="border rounded px-3 py-2 w-full"
-                      value={data.meta.v_matricule || ""}
-                      onChange={(e) =>
-                        handleMetaChange({ v_matricule: e.target.value })
-                      }
-                    />
-                  </label>
                 </div>
 
                 <div className="mt-4 flex justify-end">
@@ -557,6 +535,8 @@ export default function InvoiceDetailsPage() {
                         id: detailsQuery.data.id,
                         payload: {
                           bl_number: blNumberValue.trim() || undefined,
+                          invoice_number:
+                            invoiceNumberValue.trim() || undefined,
                           date: dateValue || undefined,
                           date_echeance: dueDateValue || undefined,
                           customer_code:
@@ -568,13 +548,7 @@ export default function InvoiceDetailsPage() {
                           gouvernorat: data.meta.gouvern?.trim() || undefined,
                           matricule_fiscale: data.meta.mf?.trim() || undefined,
                           rc: data.meta.rc?.trim() || undefined,
-                          commercial: data.meta.commercial?.trim() || undefined,
-                          commercial_code: undefined,
                           sous_societe: data.meta.company?.trim() || undefined,
-                          commercial_gsm:
-                            data.meta.commercial_gsm?.trim() || undefined,
-                          v_matricule:
-                            data.meta.v_matricule?.trim() || undefined,
                         },
                       });
                     }}

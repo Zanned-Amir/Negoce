@@ -3,6 +3,7 @@ import type { ApiResponse } from "@/lib/types/pagination.types";
 
 import type {
   AnalyticsPeriod,
+  AnalyticsRange,
   AnalyticsStatusFilter,
   InvoiceKpis,
   InvoiceSummaryResponse,
@@ -21,9 +22,13 @@ function unwrapData<T>(payload: unknown): T {
   return payload as T;
 }
 
-export async function fetchInvoiceKpis() {
+export async function fetchInvoiceKpis(
+  range: AnalyticsRange,
+  status: AnalyticsStatusFilter,
+) {
   const response = await api.get<ApiResponse<InvoiceKpis>>(
     "/analytics/invoices/kpis",
+    { params: { ...range, status } },
   );
   return unwrapData<InvoiceKpis>(response.data);
 }
@@ -31,11 +36,12 @@ export async function fetchInvoiceKpis() {
 export async function fetchInvoiceTrend(
   period: AnalyticsPeriod,
   status: AnalyticsStatusFilter,
+  range: AnalyticsRange,
 ) {
   const response = await api.get<ApiResponse<InvoiceTrendResponse>>(
     "/analytics/invoices/trend",
     {
-      params: { period, status },
+      params: { period, status, ...range },
     },
   );
   return unwrapData<InvoiceTrendResponse>(response.data);
@@ -44,11 +50,12 @@ export async function fetchInvoiceTrend(
 export async function fetchInvoiceSummary(
   period: AnalyticsPeriod,
   status: AnalyticsStatusFilter,
+  range: AnalyticsRange,
 ) {
   const response = await api.get<ApiResponse<InvoiceSummaryResponse>>(
     "/analytics/invoices/summary",
     {
-      params: { period, status },
+      params: { period, status, ...range },
     },
   );
   return unwrapData<InvoiceSummaryResponse>(response.data);
