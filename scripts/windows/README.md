@@ -44,6 +44,20 @@ Options for `update-client.ps1`:
 - `-SkipDbBackup`: skip the database dump.
 - `-NoStart`: don't restart the app at the end.
 
+## Alternative: the client PC has the project folder (git clone)
+
+If the client runs the app from a clone of the project (for example `C:\Negoce`), you don't need a zip:
+
+```bat
+cd C:\Negoce
+git fetch origin
+git checkout feat/invoice-calc-numbering-update-script
+git pull
+scripts\windows\update-client.bat
+```
+
+When the script runs from `<project>\scripts\windows`, it does the same steps as above. Instead of copying pre-built files, it runs `npm install` and `npm run build` in `backend` and `frontend`. That step needs internet access.
+
 ## Rolling back
 
 To go back to the previous version:

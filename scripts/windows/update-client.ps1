@@ -39,8 +39,19 @@ function Confirm-Continue($question) {
 }
 
 # ------------------------------------------------------------------ package check
-foreach ($p in @("$Pkg\backend\dist\main.js", "$Pkg\frontend\build\server\index.js")) {
-  if (-not (Test-Path $p)) { throw "This update package is incomplete: $p is missing." }
+# Two ways to run this script:
+#   - from an extracted update zip  -> copies the pre-built backend\dist + frontend\build
+#   - from inside the project (<project>\scripts\windows, after "git pull")
+#                                   -> installs dependencies and builds in place
+$RepoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+$HasPackage = (Test-Path "$Pkg\backend\dist\main.js") -and (Test-Path "$Pkg\frontend\build\server\index.js")
+$BuildInPlace = (-not $HasPackage) -and (Test-Path "$RepoRoot\backend\package.json") -and (Test-Path "$RepoRoot\frontend\package.json")
+
+if ($BuildInPlace) {
+  Write-Host "Running from the project folder: $RepoRoot (will build in place)"
+  if (-not $AppDir) { $AppDir = $RepoRoot }
+} elseif (-not $HasPackage) {
+  throw "This update package is incomplete: backend\dist or frontend\build is missing in $Pkg."
 }
 if (Test-Path "$Pkg\VERSION.txt") { Get-Content "$Pkg\VERSION.txt" | ForEach-Object { Write-Host $_ } }
 
@@ -261,20 +272,50 @@ function Update-Dependencies([string]$target, [string]$source, [string]$label) {
   Ok "$label dependencies installed"
 }
 
+function Invoke-NpmIn([string]$dir, [string[]]$npmArgs) {
+  Push-Location $dir
+  try {
+    & npm.cmd @npmArgs
+    if ($LASTEXITCODE -ne 0) { throw "npm $($npmArgs -join ' ') failed in $dir" }
+  } finally { Pop-Location }
+}
+
 Step "Installing the new version"
 try {
-  if (Test-Path "$BackendDir\dist") { Remove-Item "$BackendDir\dist" -Recurse -Force }
-  Copy-Item "$Pkg\backend\dist" "$BackendDir\dist" -Recurse -Force
-  Ok "backend\dist updated"
+  if ($BuildInPlace) {
+    if ((Resolve-Path $Install.Root).Path -ne (Resolve-Path $RepoRoot).Path) {
+      throw "The script is in $RepoRoot but the install is $($Install.Root). Run update-client.bat from the install's own scripts\windows folder."
+    }
+    Write-Host "    installing backend dependencies (needs internet)..."
+    Invoke-NpmIn $BackendDir @("install", "--no-audit", "--no-fund", "--loglevel=error")
+    Write-Host "    building backend..."
+    Invoke-NpmIn $BackendDir @("run", "build")
+    if (-not (Test-Path "$BackendDir\dist\main.js")) { throw "backend build produced no dist\main.js" }
+    Ok "backend built"
 
-  if (Test-Path "$FrontendDir\build") { Remove-Item "$FrontendDir\build" -Recurse -Force }
-  Copy-Item "$Pkg\frontend\build" "$FrontendDir\build" -Recurse -Force
-  Ok "frontend\build updated"
+    Write-Host "    installing frontend dependencies (needs internet)..."
+    Invoke-NpmIn $FrontendDir @("install", "--no-audit", "--no-fund", "--loglevel=error")
+    if (-not $env:VITE_API_URL -and -not (Get-ChildItem $FrontendDir -Filter ".env*" -ErrorAction SilentlyContinue)) {
+      $env:VITE_API_URL = "http://localhost:3000/api"
+    }
+    Write-Host "    building frontend (VITE_API_URL = $env:VITE_API_URL)..."
+    Invoke-NpmIn $FrontendDir @("run", "build")
+    if (-not (Test-Path "$FrontendDir\build\server\index.js")) { throw "frontend build produced no build\server\index.js" }
+    Ok "frontend built"
+  } else {
+    if (Test-Path "$BackendDir\dist") { Remove-Item "$BackendDir\dist" -Recurse -Force }
+    Copy-Item "$Pkg\backend\dist" "$BackendDir\dist" -Recurse -Force
+    Ok "backend\dist updated"
 
-  if (Test-Path "$Pkg\backend\package-lock.json")  { Update-Dependencies $BackendDir  "$Pkg\backend"  "backend" }
-  if (Test-Path "$Pkg\frontend\package-lock.json") { Update-Dependencies $FrontendDir "$Pkg\frontend" "frontend" }
+    if (Test-Path "$FrontendDir\build") { Remove-Item "$FrontendDir\build" -Recurse -Force }
+    Copy-Item "$Pkg\frontend\build" "$FrontendDir\build" -Recurse -Force
+    Ok "frontend\build updated"
 
-  if (Test-Path "$Pkg\VERSION.txt") { Copy-Item "$Pkg\VERSION.txt" "$Runtime\VERSION.txt" -Force }
+    if (Test-Path "$Pkg\backend\package-lock.json")  { Update-Dependencies $BackendDir  "$Pkg\backend"  "backend" }
+    if (Test-Path "$Pkg\frontend\package-lock.json") { Update-Dependencies $FrontendDir "$Pkg\frontend" "frontend" }
+
+    if (Test-Path "$Pkg\VERSION.txt") { Copy-Item "$Pkg\VERSION.txt" "$Runtime\VERSION.txt" -Force }
+  }
 } catch {
   Write-Host "    ERROR: $($_.Exception.Message)" -ForegroundColor Red
   Restore-Backup

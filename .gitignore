@@ -46,3 +46,4 @@ node_modules/
 
 # Update packages
 /release/
+/update-backups/
