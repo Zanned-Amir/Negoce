@@ -79,7 +79,10 @@ function Resolve-Install([string]$dir) {
 $candidates = @()
 if ($AppDir) { $candidates += $AppDir }
 $running = Get-Process -Name "Negoce Launcher" -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($running -and $running.Path) { $candidates += (Split-Path $running.Path -Parent) }
+if ($running -and $running.Path) {
+  $script:RunningLauncherDir = Split-Path $running.Path -Parent
+  $candidates += $script:RunningLauncherDir
+}
 $candidates += @(
   "$env:LOCALAPPDATA\Programs\Negoce Launcher",
   "$env:ProgramFiles\Negoce Launcher",
@@ -280,6 +283,75 @@ function Invoke-NpmIn([string]$dir, [string[]]$npmArgs) {
   } finally { Pop-Location }
 }
 
+# A packaged "Negoce Launcher.exe" runs its OWN copy of the app in
+# <exe folder>\resources\backend|frontend, not the project folder.
+# When building in place we must refresh those copies too.
+function Find-PackagedLaunchers {
+  $dirs = @("$RepoRoot\dist\win-unpacked") + $candidates
+  if ($script:RunningLauncherDir) { $dirs = @($script:RunningLauncherDir) + $dirs }
+  # desktop / start-menu shortcuts pointing to the launcher
+  try {
+    $shell = New-Object -ComObject WScript.Shell
+    $lnkDirs = @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"),
+                 "$env:APPDATA\Microsoft\Windows\Start Menu\Programs")
+    foreach ($d in $lnkDirs) {
+      Get-ChildItem $d -Filter "*.lnk" -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+        $t = $shell.CreateShortcut($_.FullName).TargetPath
+        if ($t -and $t -like "*Negoce Launcher.exe") { $dirs += (Split-Path $t -Parent) }
+      }
+    }
+  } catch {}
+  $found = @()
+  foreach ($d in $dirs) {
+    if ($d -and (Test-Path "$d\Negoce Launcher.exe") -and (Test-Path "$d\resources\backend")) {
+      $full = (Resolve-Path $d).Path
+      if ($found -notcontains $full) { $found += $full }
+    }
+  }
+  return $found
+}
+
+function Sync-Folder([string]$src, [string]$dst) {
+  & robocopy.exe $src $dst /MIR /MT:8 /R:2 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "copy failed: $src -> $dst (robocopy $LASTEXITCODE)" }
+}
+
+function Sync-NodeModules([string]$src, [string]$dst, [string]$label) {
+  $a = Get-FileHashOrEmpty "$src\node_modules\.package-lock.json"
+  $b = Get-FileHashOrEmpty "$dst\node_modules\.package-lock.json"
+  if ($a -and $a -eq $b) { return }
+  Write-Host "    copying $label node_modules (first time can take a few minutes)..."
+  Sync-Folder "$src\node_modules" "$dst\node_modules"
+}
+
+function Update-PackagedLaunchers {
+  $launchers = @(Find-PackagedLaunchers)
+  if (-not $launchers.Count) { return @() }
+  $i = 0
+  foreach ($l in $launchers) {
+    $i++
+    $res = "$l\resources"
+    Write-Host "    updating packaged launcher: $l"
+    $bk = "$BackupDir\packaged-$i"
+    foreach ($sub in "backend\dist", "frontend\build") {
+      if (Test-Path "$res\$sub") {
+        New-Item -ItemType Directory -Force (Split-Path "$bk\$sub" -Parent) | Out-Null
+        Copy-Item "$res\$sub" "$bk\$sub" -Recurse -Force
+      }
+    }
+    Sync-Folder "$BackendDir\dist"   "$res\backend\dist"
+    Sync-Folder "$FrontendDir\build" "$res\frontend\build"
+    Sync-NodeModules $BackendDir  "$res\backend"  "backend"
+    Sync-NodeModules $FrontendDir "$res\frontend" "frontend"
+    # keep the launcher's .env, but give it one if it has none
+    if (-not (Test-Path "$res\backend\.env") -and (Test-Path "$BackendDir\.env")) {
+      Copy-Item "$BackendDir\.env" "$res\backend\.env"
+    }
+    Ok "packaged launcher updated (backup: $bk)"
+  }
+  return $launchers
+}
+
 Step "Installing the new version"
 try {
   if ($BuildInPlace) {
@@ -302,6 +374,8 @@ try {
     Invoke-NpmIn $FrontendDir @("run", "build")
     if (-not (Test-Path "$FrontendDir\build\server\index.js")) { throw "frontend build produced no build\server\index.js" }
     Ok "frontend built"
+
+    $script:PackagedLaunchers = @(Update-PackagedLaunchers)
   } else {
     if (Test-Path "$BackendDir\dist") { Remove-Item "$BackendDir\dist" -Recurse -Force }
     Copy-Item "$Pkg\backend\dist" "$BackendDir\dist" -Recurse -Force
@@ -329,7 +403,11 @@ if ($NoStart) {
 }
 
 Step "Starting the application"
-if ($Install.Mode -eq "packaged" -and (Test-Path $Install.Exe)) {
+if ($script:PackagedLaunchers -and $script:PackagedLaunchers.Count) {
+  $exe = "$($script:PackagedLaunchers[0])\Negoce Launcher.exe"
+  Write-Host "    starting $exe"
+  Start-Process -FilePath $exe -WorkingDirectory $script:PackagedLaunchers[0]
+} elseif ($Install.Mode -eq "packaged" -and (Test-Path $Install.Exe)) {
   Start-Process -FilePath $Install.Exe -WorkingDirectory $Install.Root
 } else {
   Start-Process -FilePath "npm.cmd" -ArgumentList "run", "launcher" -WorkingDirectory $Install.Root -WindowStyle Minimized

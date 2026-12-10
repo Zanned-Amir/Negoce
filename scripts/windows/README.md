@@ -58,6 +58,8 @@ scripts\windows\update-client.bat
 
 When the script runs from `<project>\scripts\windows`, it does the same steps as above. Instead of copying pre-built files, it runs `npm install` and `npm run build` in `backend` and `frontend`. That step needs internet access.
 
+The packaged `Negoce Launcher.exe` (for example in `dist\win-unpacked`) does not read the project folder. It runs its own copy of the app in `resources\backend` and `resources\frontend`. So after building, the script also copies the new build into every packaged launcher it finds. It looks in `dist\win-unpacked`, in the folder of the launcher that is running, and in Desktop and Start-menu shortcuts. It keeps each launcher's own `.env`, then restarts that launcher.
+
 ## Rolling back
 
 To go back to the previous version:
