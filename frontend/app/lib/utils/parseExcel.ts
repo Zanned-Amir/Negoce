@@ -130,6 +130,8 @@ const normHeader = (h: unknown) =>
 /** Header aliases: .xls export (first) and .csv export (second). */
 const HEADER_ALIASES = {
   code: ["code"],
+  codeBarre: ["codeabarre", "codebarreproduit", "codebarre"],
+  colisage: ["colisage", "coulissage"],
   produit: ["produit"],
   qty: ["quantite", "qte"],
   puHT: ["puht"],
@@ -254,6 +256,8 @@ function processRows(raw: unknown[][]): InvoiceData {
     return {
       index: i + 1,
       code: toCleanText(cell(r, C.code)),
+      codeBarre: toCleanText(cell(r, C.codeBarre)),
+      colisage: numOrNull(cell(r, C.colisage)),
       produit: toCleanText(cell(r, C.produit)),
       ...line,
       taux: line.remisePct ? `${line.remisePct}%` : "",

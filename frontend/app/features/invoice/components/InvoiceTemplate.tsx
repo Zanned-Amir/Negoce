@@ -3,7 +3,11 @@
 import { fmt, toWords } from "@/lib/utils/numberToWords";
 import type { AppConfigData } from "@/features/app-config/types";
 import type { InvoiceData, InvoiceMeta } from "../types";
-import { uniformRemiseLabel } from "../calc";
+import { boxCount, uniformRemiseLabel } from "../calc";
+
+/** 1 → "1", 0.5 → "0,5", 0.08 → "0,08", unknown colisage → "" */
+const formatBox = (n: number | null) =>
+  n == null ? "" : String(n).replace(".", ",");
 
 export type InvoiceTemplateVariant = "classic" | "minimal" | "modern";
 
@@ -122,10 +126,11 @@ export default function InvoiceTemplate({
       : "bg-gray-300 text-gray-900 font-bold";
 
   const columns = [
-    { key: "ref", label: "Réf", align: "text-center", width: "8%" },
+    { key: "ref", label: "Réf", align: "text-center", width: "10%" },
     { key: "idx", label: "#", align: "text-center", width: "3%" },
-    { key: "design", label: "Désignation", align: "text-center", width: "28%" },
+    { key: "design", label: "Désignation", align: "text-center", width: "26%" },
     { key: "qty", label: "Qté", align: "text-center", width: "4%" },
+    { key: "box", label: "Box", align: "text-center", width: "4%" },
     { key: "puHT", label: "P.U. HT", align: "text-center", width: "8%" },
     { key: "rem", label: "% Rem", align: "text-center", width: "6%" },
     { key: "puNet", label: "Uni Net", align: "text-center", width: "8%" },
@@ -580,7 +585,7 @@ export default function InvoiceTemplate({
                     className={`px-1 py-1 text-left text-[9px] leading-tight break-words whitespace-normal ${inkMuted}`}
                     style={B}
                   >
-                    {item.code}
+                    {item.codeBarre || item.code}
                   </td>
                   <td className={`px-1 py-1 text-center ${inkSoft}`} style={B}>
                     {item.index}
@@ -596,6 +601,9 @@ export default function InvoiceTemplate({
                     style={B}
                   >
                     {fmt(item.qty, 0)}
+                  </td>
+                  <td className="px-1 py-1 text-center" style={B}>
+                    {formatBox(boxCount(item.qty, item.colisage))}
                   </td>
                   <td className="px-1 py-1 text-center" style={B}>
                     {fmt(item.puHT, 3)}

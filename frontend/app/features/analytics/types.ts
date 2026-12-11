@@ -12,6 +12,7 @@ export interface AnalyticsRange {
 export interface InvoiceKpis {
   total_invoices: number;
   revenue_ht: number;
+  total_tva: number;
   net_a_payer: number;
   active: { count: number; amount: number };
   cancelled: { count: number; amount: number };

@@ -16,6 +16,16 @@ export class CreateInvoiceItemDto {
   @IsString()
   produit: string;
 
+  /** EAN / barcode */
+  @IsOptional()
+  @IsString()
+  code_barre?: string;
+
+  /** units per box */
+  @IsOptional()
+  @IsNumber()
+  colisage?: number;
+
   @IsNumber()
   qty: number;
 
@@ -23,6 +33,7 @@ export class CreateInvoiceItemDto {
   @IsNumber()
   pu_ht: number;
 
+  /** gross unit price TTC (before discount) — reference price for the totals */
   @IsOptional()
   @IsNumber()
   pu_ttc?: number;

@@ -110,6 +110,7 @@ export class AnalyticsService {
         .createQueryBuilder('invoice')
         .select('COUNT(invoice.id)', 'total_invoices')
         .addSelect('COALESCE(SUM(invoice.total_ht), 0)', 'revenue_ht')
+        .addSelect('COALESCE(SUM(invoice.total_tva), 0)', 'total_tva')
         .addSelect('COALESCE(SUM(invoice.net_a_payer), 0)', 'net_a_payer'),
       range,
     );
@@ -134,6 +135,7 @@ export class AnalyticsService {
     return {
       total_invoices: Number(totalsRaw?.total_invoices ?? 0),
       revenue_ht: Number(totalsRaw?.revenue_ht ?? 0),
+      total_tva: Number(totalsRaw?.total_tva ?? 0),
       net_a_payer: Number(totalsRaw?.net_a_payer ?? 0),
       active: {
         count: Number(activeRaw?.count ?? 0),

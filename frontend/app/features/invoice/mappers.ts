@@ -84,9 +84,12 @@ export function parsedInvoiceToPayload(
     date_echeance: data.meta.dueDate ? toISODate(data.meta.dueDate) : undefined,
     items: data.items.map((item) => ({
       code: item.code,
+      code_barre: item.codeBarre || undefined,
+      colisage: item.colisage && item.colisage > 0 ? item.colisage : undefined,
       produit: item.produit,
       qty: toNumber(item.qty),
       pu_ht: toNumber(item.puHT), // gross unit price HT
+      pu_ttc: toNumber(item.puTTCBrut) || undefined, // gross unit price TTC (reference)
       tva: toNumber(item.tva),
       remise_pct: toNumber(item.remisePct),
       total_ht: toNumber(item.totalHT),
@@ -108,6 +111,8 @@ const itemRecordToViewItem = (
   return {
     index: index + 1,
     code: toText(item.product_code),
+    codeBarre: toText(item.code_barre),
+    colisage: toNumber(item.colisage) || null,
     produit: toText(item.designation),
     qty: toNumber(item.quantity),
     puHT,

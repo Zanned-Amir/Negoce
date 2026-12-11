@@ -1,12 +1,18 @@
 export interface InvoiceItem {
   index: number;
   code: string;
+  /** EAN / barcode — shown as "Ref" when present */
+  codeBarre?: string;
+  /** units per box — "Box" = qty / colisage */
+  colisage?: number | null;
   produit: string;
   qty: number;
   /** gross unit price HT (before discount) */
   puHT: number;
   /** unit price HT after discount */
   puNetHT: number;
+  /** gross unit price TTC (before discount) — reference price */
+  puTTCBrut?: number;
   /** unit price TTC after discount */
   puTTC: number;
   /** TVA rate in % */
@@ -83,6 +89,8 @@ export interface InvoiceCustomer {
 export interface InvoiceItemRecord {
   id: number;
   product_code: string;
+  code_barre?: string | null;
+  colisage?: number | string | null;
   designation: string;
   quantity: number | string;
   pu_ht: number | string;
@@ -122,6 +130,8 @@ export interface InvoiceRecord {
 
 export interface CreateInvoiceItemPayload {
   code: string;
+  code_barre?: string;
+  colisage?: number;
   produit: string;
   qty: number;
   pu_ht: number;

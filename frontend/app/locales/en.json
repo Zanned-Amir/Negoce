@@ -157,6 +157,8 @@
       "activeAmountSub": "{{count}} active invoices",
       "cancelledAmount": "Cancelled Amount",
       "cancelledAmountSub": "{{count}} cancelled invoices",
+      "tvaValue": "VAT value",
+      "tvaValueSub": "Total VAT collected over the period",
       "cancelled": "Cancelled",
       "cancelledSub": "Cancelled invoices"
     },

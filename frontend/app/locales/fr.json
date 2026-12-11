@@ -157,6 +157,8 @@
       "activeAmountSub": "{{count}} factures actives",
       "cancelledAmount": "Montant annulé",
       "cancelledAmountSub": "{{count}} factures annulées",
+      "tvaValue": "Valeur TVA",
+      "tvaValueSub": "Total TVA collectée sur la période",
       "cancelled": "Annulées",
       "cancelledSub": "Factures annulées"
     },

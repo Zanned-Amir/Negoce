@@ -2,12 +2,15 @@
  * Invoice calculation — MUST stay in sync with
  * backend/src/modules/invoice/utils/invoice-calc.util.ts
  *
- *   brut HT     = PU HT × Qté
- *   remise      = brut HT × taux remise
- *   net HT      = brut HT − remise
- *   TVA         = Σ per rate ( Σ net HT of the rate × rate )
- *   TTC         = net HT + TVA
- *   Net à payer = TTC + timbre fiscal
+ * The BL system prices in TTC, so TTC is the reference (it matches the
+ * "total_net" column of the BL exports to the millime):
+ *
+ *   TTC ligne   = PU TTC × Qté × (1 − remise %)      ← rounded per line
+ *   HT ligne    = TTC ligne / (1 + TVA %)             ← rounded per line
+ *   TVA ligne   = TTC ligne − HT ligne
+ *   brut HT     = PU HT × Qté   ·  remise HT = brut HT − HT ligne
+ *   Total TTC   = Σ TTC ligne   ·  Total HT = Σ HT ligne  ·  TVA = TTC − HT
+ *   Net à payer = Total TTC + timbre fiscal
  * Everything is computed in integer millimes (no float drift).
  */
 import type { InvoiceItem } from "./types";
@@ -21,7 +24,7 @@ const fromMill = (v: number) => v / 1000;
 export interface LineInput {
   qty: number;
   puHT: number | null; // gross unit price HT
-  puTTC?: number | null; // gross unit price TTC (fallback only)
+  puTTC?: number | null; // gross unit price TTC (reference price)
   tva: number | null; // rate %, null = unknown
   remisePct: number;
 }
@@ -30,8 +33,13 @@ export interface ComputedLine {
   qty: number;
   tva: number;
   remisePct: number;
+  /** gross unit price HT */
   puHT: number;
+  /** unit price HT after discount */
   puNetHT: number;
+  /** gross unit price TTC (before discount) */
+  puTTCBrut: number;
+  /** unit price TTC after discount */
   puTTC: number;
   brutHT: number;
   remise: number;
@@ -43,7 +51,7 @@ export interface ComputedLine {
 export function computeLine(input: LineInput): ComputedLine {
   const qty = Number.isFinite(input.qty) ? input.qty : 0;
   let puHT = input.puHT ?? 0;
-  const puTTC = input.puTTC ?? 0;
+  let puTTC = input.puTTC ?? 0;
   let rate = input.tva;
 
   if (rate == null || !Number.isFinite(rate) || rate < 0) {
@@ -52,56 +60,57 @@ export function computeLine(input: LineInput): ComputedLine {
         ? Math.round((puTTC / puHT - 1) * 100)
         : DEFAULT_TVA_RATE;
   }
+  if (puTTC <= 0 && puHT > 0) puTTC = puHT * (1 + rate / 100);
   if (puHT <= 0 && puTTC > 0) puHT = puTTC / (1 + rate / 100);
 
   const pct = Math.min(Math.max(input.remisePct || 0, 0), 100);
+  const k = 1 + rate / 100;
 
+  const puTtcMill = toMill(puTTC);
   const puHtMill = toMill(puHT);
+  const ttcMill = Math.round((puTtcMill * qty * (100 - pct)) / 100);
+  const netMill = Math.round(ttcMill / k);
   const brutMill = Math.round(puHtMill * qty);
-  const remiseMill = Math.round((brutMill * pct) / 100);
-  const netMill = brutMill - remiseMill;
-  const puNetMill = Math.round(puHtMill * (1 - pct / 100));
-  const puTtcMill = Math.round(puNetMill * (1 + rate / 100));
-  const tvaMill = Math.round((netMill * rate) / 100);
 
   return {
     qty,
     tva: rate,
     remisePct: pct,
     puHT: fromMill(puHtMill),
-    puNetHT: fromMill(puNetMill),
-    puTTC: fromMill(puTtcMill),
+    puNetHT: fromMill(Math.round((puHtMill * (100 - pct)) / 100)),
+    puTTCBrut: fromMill(puTtcMill),
+    puTTC: fromMill(Math.round((puTtcMill * (100 - pct)) / 100)),
     brutHT: fromMill(brutMill),
-    remise: fromMill(remiseMill),
+    remise: fromMill(brutMill - netMill),
     totalHT: fromMill(netMill),
-    pTva: fromMill(tvaMill),
-    total: fromMill(netMill + tvaMill),
+    pTva: fromMill(ttcMill - netMill),
+    total: fromMill(ttcMill),
   };
 }
 
 export function computeTotals(
-  items: Pick<InvoiceItem, "brutHT" | "remise" | "totalHT" | "tva">[],
+  items: Pick<InvoiceItem, "brutHT" | "remise" | "totalHT" | "tva" | "total">[],
   timbre = TIMBRE_FISCAL,
 ) {
   let brut = 0;
   let remise = 0;
   let net = 0;
-  const bases: Record<string, number> = {};
+  let ttc = 0;
+  const tvaMap: Record<string, { base: number; tva: number }> = {};
+  const acc: Record<string, { base: number; ttc: number }> = {};
 
   for (const it of items) {
     brut += toMill(it.brutHT);
     remise += toMill(it.remise);
     net += toMill(it.totalHT);
+    ttc += toMill(it.total);
     const key = String(it.tva);
-    bases[key] = (bases[key] ?? 0) + toMill(it.totalHT);
+    acc[key] ??= { base: 0, ttc: 0 };
+    acc[key].base += toMill(it.totalHT);
+    acc[key].ttc += toMill(it.total);
   }
-
-  const tvaMap: Record<string, { base: number; tva: number }> = {};
-  let tva = 0;
-  for (const [rate, base] of Object.entries(bases)) {
-    const t = Math.round((base * Number(rate)) / 100);
-    tva += t;
-    tvaMap[rate] = { base: fromMill(base), tva: fromMill(t) };
+  for (const [rate, a] of Object.entries(acc)) {
+    tvaMap[rate] = { base: fromMill(a.base), tva: fromMill(a.ttc - a.base) };
   }
 
   const timbreMill = toMill(timbre);
@@ -109,12 +118,18 @@ export function computeTotals(
     totalBrutHT: fromMill(brut),
     totalRemise: fromMill(remise),
     totalHT: fromMill(net),
-    totalTVA: fromMill(tva),
-    totalTTC: fromMill(net + tva),
+    totalTVA: fromMill(ttc - net),
+    totalTTC: fromMill(ttc),
     timbre: fromMill(timbreMill),
-    netAPayer: fromMill(net + tva + timbreMill),
+    netAPayer: fromMill(ttc + timbreMill),
     tvaMap,
   };
+}
+
+/** Number of boxes = Qté / colisage (null when colisage is unknown) */
+export function boxCount(qty: number, colisage?: number | null): number | null {
+  if (!colisage || colisage <= 0) return null;
+  return Math.round((qty / colisage) * 100) / 100;
 }
 
 /** "6%" when every line has the same discount, otherwise "" */

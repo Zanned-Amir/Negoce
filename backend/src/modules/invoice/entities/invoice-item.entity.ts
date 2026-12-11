@@ -27,6 +27,20 @@ export class InvoiceItem extends NumericBaseEntity {
   @Column({ name: 'product_code' })
   product_code: string;
 
+  /** EAN / barcode from the BL (shown as "Ref" on the invoice) */
+  @Column({ name: 'code_barre', type: 'varchar', nullable: true })
+  code_barre: string | null;
+
+  /** units per box (colisage) — boxes = quantity / colisage */
+  @Column({
+    name: 'colisage',
+    type: 'decimal',
+    precision: 10,
+    scale: 3,
+    nullable: true,
+  })
+  colisage: number | null;
+
   @Column({ name: 'designation' })
   designation: string;
 

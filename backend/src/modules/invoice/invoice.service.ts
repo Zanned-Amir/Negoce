@@ -63,6 +63,11 @@ export class InvoiceService implements OnModuleInit {
           ADD COLUMN IF NOT EXISTS "invoice_year" integer NULL,
           ADD COLUMN IF NOT EXISTS "total_remise" numeric(12,3) NOT NULL DEFAULT 0
       `);
+      await this.dataSource.query(`
+        ALTER TABLE "invoice_items"
+          ADD COLUMN IF NOT EXISTS "code_barre" varchar NULL,
+          ADD COLUMN IF NOT EXISTS "colisage" numeric(10,3) NULL
+      `);
     } catch (error) {
       this.logger.warn(`invoices schema check skipped: ${error.message}`);
     }
@@ -257,7 +262,7 @@ export class InvoiceService implements OnModuleInit {
         existingInvoice,
       );
 
-      // Totals are ALWAYS recomputed here from qty / PU HT / remise % / TVA %.
+      // Totals are ALWAYS recomputed here from qty / PU TTC / remise % / TVA %.
       const invoiceItems: InvoiceItem[] = [];
       const lines: ReturnType<typeof computeLine>[] = [];
 
@@ -288,7 +293,7 @@ export class InvoiceService implements OnModuleInit {
             brand: itemDto.brand,
             famille: itemDto.famille,
             pu_ht: fromMill(line.puHtMill),
-            pu_ttc: fromMill(Math.round(line.puHtMill * (1 + line.tvaRate / 100))),
+            pu_ttc: fromMill(line.puTtcBrutMill),
             tva_rate: line.tvaRate,
           });
           product = await manager.save(Product, product);
@@ -299,6 +304,9 @@ export class InvoiceService implements OnModuleInit {
             product,
             product_code: itemDto.code,
             designation: itemDto.produit,
+            code_barre: itemDto.code_barre?.trim() || null,
+            colisage:
+              itemDto.colisage && itemDto.colisage > 0 ? itemDto.colisage : null,
             quantity: line.qty,
             pu_ht: fromMill(line.puHtMill), // gross unit price HT
             pu_ttc: fromMill(line.puTtcMill), // net unit price TTC
@@ -307,7 +315,7 @@ export class InvoiceService implements OnModuleInit {
             remise_pct: line.remisePct,
             remise_montant: fromMill(line.remiseMill),
             total_ht: fromMill(line.netHtMill), // net line HT
-            total_ttc: fromMill(line.netHtMill + line.tvaMill),
+            total_ttc: fromMill(line.ttcMill),
           }),
         );
       }

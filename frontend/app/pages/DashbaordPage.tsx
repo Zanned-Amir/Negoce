@@ -22,6 +22,7 @@ import {
   Ban,
   CircleDollarSign,
   FileText,
+  Percent,
   RefreshCw,
   Wallet,
 } from "lucide-react";
@@ -399,12 +400,12 @@ export default function DashboardPage() {
           valueClass="text-rose-600"
         />
         <KpiCard
-          icon={Ban}
-          label={t("dashboard.kpi.cancelled")}
-          value={kpisQuery.data?.cancelled.count ?? 0}
-          sub={t("dashboard.kpi.cancelledSub")}
+          icon={Percent}
+          label={t("dashboard.kpi.tvaValue")}
+          value={formatAmount(kpisQuery.data?.total_tva ?? 0)}
+          sub={t("dashboard.kpi.tvaValueSub")}
           loading={kpisQuery.isLoading}
-          valueClass="text-rose-600"
+          valueClass="text-sky-700"
         />
       </div>
 
