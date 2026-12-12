@@ -23,7 +23,11 @@
 param(
   [string]$AppDir = "",
   [switch]$SkipDbBackup,
-  [switch]$NoStart
+  [switch]$NoStart,
+  # project-folder mode: branch to pull from GitHub before building
+  [string]$Branch = "main",
+  # project-folder mode: do not run "git pull" (build the code as it is)
+  [switch]$NoPull
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,6 +36,22 @@ $Pkg = $PSScriptRoot
 function Step($msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Cyan }
 function Ok($msg)   { Write-Host "    $msg" -ForegroundColor Green }
 function Warn($msg) { Write-Host "    $msg" -ForegroundColor Yellow }
+
+# Runs a native command and returns its exit code. Its stderr is captured
+# instead of thrown: under PowerShell 5.1 a redirected native stderr line
+# (git progress, "docker info" when Docker is stopped...) is a terminating
+# error when $ErrorActionPreference is "Stop".
+function Invoke-Native([string]$exe, [string[]]$exeArgs, [switch]$Quiet) {
+  $old = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $out = & $exe @exeArgs 2>&1
+    $code = $LASTEXITCODE
+  } finally { $ErrorActionPreference = $old }
+  if (-not $Quiet) { $out | ForEach-Object { Write-Host "    $_" } }
+  $script:LastNativeOutput = $out
+  return $code
+}
 
 function Confirm-Continue($question) {
   $a = Read-Host "$question (y/N)"
@@ -54,6 +74,87 @@ if ($BuildInPlace) {
   throw "This update package is incomplete: backend\dist or frontend\build is missing in $Pkg."
 }
 if (Test-Path "$Pkg\VERSION.txt") { Get-Content "$Pkg\VERSION.txt" | ForEach-Object { Write-Host $_ } }
+
+# ------------------------------------------------------------------ 0. git pull
+if ($BuildInPlace -and -not $NoPull) {
+  Step "Getting the latest version from GitHub (branch $Branch)"
+  $git = (Get-Command git -ErrorAction SilentlyContinue).Source
+  if (-not $git -or -not (Test-Path "$RepoRoot\.git")) {
+    Warn "git is not installed or this folder is not a git clone - building the code as it is."
+  } else {
+    $selfHashBefore = (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash
+    $pullOk = $false
+    Push-Location $RepoRoot
+    try {
+      if ((Invoke-Native $git @("fetch", "--prune", "origin") -Quiet) -ne 0) {
+        throw "git fetch failed (no internet?): $($script:LastNativeOutput -join ' ')"
+      }
+      # npm install rewrites the lock files: those are not real local changes
+      [void](Invoke-Native $git @("checkout", "--", "package-lock.json", "backend/package-lock.json", "frontend/package-lock.json") -Quiet)
+      [void](Invoke-Native $git @("status", "--porcelain", "--untracked-files=no") -Quiet)
+      if ($script:LastNativeOutput) {
+        $stamp0 = Get-Date -Format "yyyyMMdd-HHmmss"
+        [void](Invoke-Native $git @("stash", "push", "-m", "update-client $stamp0") -Quiet)
+        Warn "Local code changes were put aside (see: git stash list)."
+      }
+      [void](Invoke-Native $git @("rev-parse", "--abbrev-ref", "HEAD") -Quiet)
+      if ("$($script:LastNativeOutput)".Trim() -ne $Branch) {
+        if ((Invoke-Native $git @("checkout", $Branch) -Quiet) -ne 0) {
+          throw "cannot switch to branch ${Branch}: $($script:LastNativeOutput -join ' ')"
+        }
+        Ok "Switched to branch $Branch"
+      }
+      [void](Invoke-Native $git @("rev-parse", "HEAD") -Quiet); $before = "$($script:LastNativeOutput)".Trim()
+      if ((Invoke-Native $git @("pull", "--ff-only", "origin", $Branch) -Quiet) -ne 0) {
+        throw "git pull failed: $($script:LastNativeOutput -join ' ')"
+      }
+      [void](Invoke-Native $git @("rev-parse", "HEAD") -Quiet); $after = "$($script:LastNativeOutput)".Trim()
+      if ($before -eq $after) {
+        Ok "Already up to date ($($after.Substring(0, 7)))"
+      } else {
+        Ok "Updated to $($after.Substring(0, 7)). New changes:"
+        [void](Invoke-Native $git @("log", "--oneline", "--no-decorate", "$before..$after"))
+      }
+      $pullOk = $true
+    } catch {
+      Warn $_.Exception.Message
+    } finally { Pop-Location }
+
+    if (-not $pullOk -and -not (Confirm-Continue "Could not get the latest version. Continue with the code already on this PC?")) {
+      throw "Update cancelled. Nothing was changed."
+    }
+
+    # this script itself was updated by the pull: run the new version
+    if ($pullOk -and (Get-FileHash $PSCommandPath -Algorithm SHA256).Hash -ne $selfHashBefore) {
+      Ok "The update script itself changed - restarting it..."
+      $passArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath, "-NoPull", "-Branch", $Branch)
+      if ($AppDir -and $AppDir -ne $RepoRoot) { $passArgs += @("-AppDir", $AppDir) }
+      if ($SkipDbBackup) { $passArgs += "-SkipDbBackup" }
+      if ($NoStart) { $passArgs += "-NoStart" }
+      & powershell.exe @passArgs
+      exit $LASTEXITCODE
+    }
+  }
+}
+
+# one-click button: desktop shortcut to this update (project-folder mode)
+if ($BuildInPlace) {
+  try {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $lnkPath = Join-Path $desktop "Mettre a jour Negoce.lnk"
+    if (-not (Test-Path $lnkPath)) {
+      $shell = New-Object -ComObject WScript.Shell
+      $lnk = $shell.CreateShortcut($lnkPath)
+      $lnk.TargetPath = Join-Path $PSScriptRoot "update-client.bat"
+      $lnk.WorkingDirectory = $PSScriptRoot
+      $icon = Join-Path $RepoRoot "electron\icon.ico"
+      if (Test-Path $icon) { $lnk.IconLocation = $icon }
+      $lnk.Description = "Mettre a jour Negoce (git pull + build + redemarrage)"
+      $lnk.Save()
+      Ok "Desktop shortcut created: 'Mettre a jour Negoce'"
+    }
+  } catch { Warn "Could not create the desktop shortcut: $($_.Exception.Message)" }
+}
 
 # ------------------------------------------------------------------ 1. locate install
 Step "Locating the installed application"
@@ -162,8 +263,7 @@ function Get-DockerExe {
 }
 
 function Test-Docker($docker) {
-  & $docker info *> $null
-  return ($LASTEXITCODE -eq 0)
+  return ((Invoke-Native $docker @("info") -Quiet) -eq 0)
 }
 
 if ($SkipDbBackup) {
@@ -197,8 +297,7 @@ if ($SkipDbBackup) {
 
     $ready = $false
     for ($i = 0; $i -lt 30; $i++) {
-      & $docker compose -f $compose exec -T database sh -c "pg_isready -U $userArg" *> $null
-      if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+      if ((Invoke-Native $docker @("compose", "-f", $compose, "exec", "-T", "database", "sh", "-c", "pg_isready -U $userArg") -Quiet) -eq 0) { $ready = $true; break }
       Start-Sleep -Seconds 2
     }
     if (-not $ready) { throw "The database did not become ready." }
@@ -211,7 +310,7 @@ if ($SkipDbBackup) {
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $dumpFile) -or (Get-Item $dumpFile).Length -eq 0) {
       throw "Could not copy the dump out of the container."
     }
-    & $docker compose -f $compose exec -T database rm -f /tmp/negoce-backup.dump *> $null
+    [void](Invoke-Native $docker @("compose", "-f", $compose, "exec", "-T", "database", "rm", "-f", "/tmp/negoce-backup.dump") -Quiet)
 
     Ok "Saved $dumpFile ($([math]::Round((Get-Item $dumpFile).Length / 1KB)) KB)"
     $dbOk = $true
