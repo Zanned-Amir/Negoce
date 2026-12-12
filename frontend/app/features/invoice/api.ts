@@ -74,3 +74,28 @@ export async function fetchNextInvoiceNumber(date?: string) {
   );
   return response.data.data;
 }
+
+/** Each id is processed on its own — a batch can partially succeed. */
+export interface BulkActionResult {
+  succeeded: number[];
+  failed: { id: number; reason: string }[];
+}
+
+export async function bulkDeleteInvoices(ids: number[]) {
+  const response = await api.post<ApiResponse<BulkActionResult>>(
+    "/invoices/bulk/delete",
+    { ids },
+  );
+  return response.data.data;
+}
+
+export async function bulkUpdateInvoiceStatus(
+  ids: number[],
+  status: InvoiceStatus,
+) {
+  const response = await api.post<ApiResponse<BulkActionResult>>(
+    "/invoices/bulk/status",
+    { ids, status },
+  );
+  return response.data.data;
+}

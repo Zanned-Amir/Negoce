@@ -6,9 +6,10 @@
  * "total_net" column of the BL exports to the millime):
  *
  *   TTC ligne   = PU TTC × Qté × (1 − remise %)      ← rounded per line
- *   HT ligne    = TTC ligne / (1 + TVA %)             ← rounded per line
- *   TVA ligne   = TTC ligne − HT ligne
- *   brut HT     = PU HT × Qté   ·  remise HT = brut HT − HT ligne
+ *   brut HT     = PU HT × Qté
+ *   remise HT   = brut HT × remise %   (0 when there is no discount)
+ *   HT ligne    = brut HT − remise HT
+ *   TVA ligne   = TTC ligne − HT ligne  (absorbs the PU HT / PU TTC rounding)
  *   Total TTC   = Σ TTC ligne   ·  Total HT = Σ HT ligne  ·  TVA = TTC − HT
  *   Net à payer = Total TTC + timbre fiscal
  * Everything is computed in integer millimes (no float drift).
@@ -64,13 +65,13 @@ export function computeLine(input: LineInput): ComputedLine {
   if (puHT <= 0 && puTTC > 0) puHT = puTTC / (1 + rate / 100);
 
   const pct = Math.min(Math.max(input.remisePct || 0, 0), 100);
-  const k = 1 + rate / 100;
-
   const puTtcMill = toMill(puTTC);
   const puHtMill = toMill(puHT);
   const ttcMill = Math.round((puTtcMill * qty * (100 - pct)) / 100);
-  const netMill = Math.round(ttcMill / k);
   const brutMill = Math.round(puHtMill * qty);
+  // real discount only (no rounding artefact when remise = 0)
+  const remiseMill = Math.round((brutMill * pct) / 100);
+  const netMill = brutMill - remiseMill;
 
   return {
     qty,
@@ -81,7 +82,7 @@ export function computeLine(input: LineInput): ComputedLine {
     puTTCBrut: fromMill(puTtcMill),
     puTTC: fromMill(Math.round((puTtcMill * (100 - pct)) / 100)),
     brutHT: fromMill(brutMill),
-    remise: fromMill(brutMill - netMill),
+    remise: fromMill(remiseMill),
     totalHT: fromMill(netMill),
     pTva: fromMill(ttcMill - netMill),
     total: fromMill(ttcMill),

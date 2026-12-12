@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { Checkbox } from "~/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -59,7 +60,7 @@ interface Column<T> {
   render?: (value: any, item: T) => React.ReactNode;
 }
 
-interface DataTableProps<T> {
+interface DataTableProps<T extends { id: number | string }> {
   data: T[];
   columns: Column<T>[];
   meta?: PaginatedMeta;
@@ -70,6 +71,9 @@ interface DataTableProps<T> {
   onSortChange?: (sortBy: string) => void;
   onSearchChange?: (search: string) => void;
   actions?: (item: T) => React.ReactNode;
+  /** Multi-select: pass both to show a checkbox column (Shift+click selects a range). */
+  selectedIds?: Set<T["id"]>;
+  onSelectionChange?: (ids: Set<T["id"]>) => void;
 }
 
 // ─── Pagination Bar ───────────────────────────────────────────────────────────
@@ -221,6 +225,8 @@ export function DataTable<T extends { id: number | string }>({
   onSortChange,
   onSearchChange,
   actions,
+  selectedIds,
+  onSelectionChange,
 }: DataTableProps<T>) {
   const { t } = useTranslation();
   const currentPage = meta?.currentPage ?? 1;
@@ -251,6 +257,51 @@ export function DataTable<T extends { id: number | string }>({
     if (dir === "DESC") return <ArrowDown className="h-3 w-3 text-primary" />;
     return <ArrowUpDown className="h-3 w-3 opacity-30" />;
   };
+
+  // ─── Selection ──────────────────────────────────────────────
+  const selectable = !!onSelectionChange;
+  const selected = selectedIds ?? new Set<T["id"]>();
+  const lastClickedIndex = useRef<number | null>(null);
+  const pageIds = data.map((item) => item.id);
+  const selectedOnPage = pageIds.filter((id) => selected.has(id)).length;
+  const headerChecked: boolean | "indeterminate" =
+    pageIds.length > 0 && selectedOnPage === pageIds.length
+      ? true
+      : selectedOnPage > 0
+        ? "indeterminate"
+        : false;
+
+  const toggleAllOnPage = () => {
+    if (!onSelectionChange) return;
+    const next = new Set(selected);
+    if (headerChecked === true) pageIds.forEach((id) => next.delete(id));
+    else pageIds.forEach((id) => next.add(id));
+    onSelectionChange(next);
+  };
+
+  const toggleRow = (index: number, shiftKey: boolean) => {
+    if (!onSelectionChange) return;
+    const next = new Set(selected);
+    const id = pageIds[index];
+    const select = !selected.has(id);
+    const from = lastClickedIndex.current;
+    if (shiftKey && from != null && from !== index) {
+      const [a, b] = from < index ? [from, index] : [index, from];
+      for (let i = a; i <= b; i++) {
+        if (select) next.add(pageIds[i]);
+        else next.delete(pageIds[i]);
+      }
+    } else if (select) next.add(id);
+    else next.delete(id);
+    lastClickedIndex.current = index;
+    onSelectionChange(next);
+  };
+
+  useEffect(() => {
+    lastClickedIndex.current = null;
+  }, [currentPage]);
+
+  const extraCols = (actions ? 1 : 0) + (selectable ? 1 : 0);
 
   const paginationProps = {
     currentPage,
@@ -300,6 +351,16 @@ export function DataTable<T extends { id: number | string }>({
         <Table>
           <TableHeader>
             <TableRow>
+              {selectable && (
+                <TableHead className="w-10">
+                  <Checkbox
+                    aria-label="Tout sélectionner sur la page"
+                    checked={headerChecked}
+                    onCheckedChange={toggleAllOnPage}
+                    disabled={data.length === 0}
+                  />
+                </TableHead>
+              )}
               {columns.map((column) => (
                 <TableHead key={String(column.key)}>
                   {column.sortable ? (
@@ -330,7 +391,7 @@ export function DataTable<T extends { id: number | string }>({
             {data.length === 0 && !isLoading ? (
               <TableRow>
                 <TableCell
-                  colSpan={columns.length + (actions ? 1 : 0)}
+                  colSpan={columns.length + extraCols}
                   className="py-14"
                 >
                   <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
@@ -345,8 +406,23 @@ export function DataTable<T extends { id: number | string }>({
                 </TableCell>
               </TableRow>
             ) : (
-              data.map((item) => (
-                <TableRow key={item.id}>
+              data.map((item, index) => (
+                <TableRow
+                  key={item.id}
+                  data-state={selected.has(item.id) ? "selected" : undefined}
+                >
+                  {selectable && (
+                    <TableCell className="w-10">
+                      <Checkbox
+                        aria-label="Sélectionner la ligne"
+                        checked={selected.has(item.id)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          toggleRow(index, e.shiftKey);
+                        }}
+                      />
+                    </TableCell>
+                  )}
                   {columns.map((column) => {
                     const value = resolveCellValue(item, column);
                     return (

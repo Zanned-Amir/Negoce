@@ -12,6 +12,7 @@ import {
 import { Paginate, type PaginateQuery } from 'nestjs-paginate';
 import { InvoiceService } from './invoice.service';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
+import { BulkInvoiceIdsDto, BulkInvoiceStatusDto } from './dto/bulk-invoice.dto';
 import { UpdateInvoiceStatusDto } from './dto/update-status.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { Permissions } from 'src/common/decorator/permissions.decorator';
@@ -34,6 +35,21 @@ export class InvoiceController {
   }
 
   @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.read] }])
+  @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.delete] }])
+  @Post('bulk/delete')
+  async bulkDeleteInvoices(@Body() dto: BulkInvoiceIdsDto) {
+    return await this.invoiceService.bulkDeleteInvoices(dto.ids);
+  }
+
+  @Permissions([{ resource: RESSOURCE.invoice, actions: [ACTION.update] }])
+  @Post('bulk/status')
+  async bulkUpdateInvoiceStatus(@Body() dto: BulkInvoiceStatusDto) {
+    return await this.invoiceService.bulkUpdateInvoiceStatus(
+      dto.ids,
+      dto.status,
+    );
+  }
+
   @Get('next-number')
   async getNextInvoiceNumber(@Query('date') date?: string) {
     return await this.invoiceService.getNextInvoiceNumber(date);

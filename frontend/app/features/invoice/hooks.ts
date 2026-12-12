@@ -2,6 +2,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
+  bulkDeleteInvoices,
+  bulkUpdateInvoiceStatus,
   createInvoice,
   fetchInvoiceById,
   fetchNextInvoiceNumber,
@@ -130,6 +132,44 @@ export function useUpdateInvoice() {
         defaultMessage: "Failed to update invoice details.",
         text1: "Invoice Update Failed",
         service: "Update Invoice",
+      });
+    },
+  });
+}
+
+// ─── Bulk actions ─────────────────────────────────────────────
+
+const invalidateInvoices = () => {
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.all() });
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.invoice.list() });
+};
+
+export function useBulkDeleteInvoices() {
+  return useMutation({
+    mutationFn: (ids: number[]) => bulkDeleteInvoices(ids),
+    onSettled: invalidateInvoices,
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "La suppression groupée a échoué.",
+        text1: "Suppression échouée",
+        service: "Bulk Delete Invoices",
+      });
+    },
+  });
+}
+
+export function useBulkUpdateInvoiceStatus() {
+  return useMutation({
+    mutationFn: ({ ids, status }: { ids: number[]; status: InvoiceStatus }) =>
+      bulkUpdateInvoiceStatus(ids, status),
+    onSettled: invalidateInvoices,
+    onError(error) {
+      errorHandler({
+        error,
+        defaultMessage: "Le changement de statut groupé a échoué.",
+        text1: "Mise à jour échouée",
+        service: "Bulk Update Invoice Status",
       });
     },
   });

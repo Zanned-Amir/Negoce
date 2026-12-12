@@ -598,4 +598,42 @@ export class InvoiceService implements OnModuleInit {
     await this.invoiceRepo.save(invoice);
     return await this.findInvoiceById(id);
   }
+
+  // ─── Bulk actions ─────────────────────────────────────────────
+  // Each id is processed on its own, so a batch can partially succeed.
+
+  private async runBulk(
+    ids: number[],
+    action: (id: number) => Promise<unknown>,
+  ): Promise<BulkActionResult> {
+    const result: BulkActionResult = { succeeded: [], failed: [] };
+    for (const id of [...new Set(ids)]) {
+      try {
+        await action(id);
+        result.succeeded.push(id);
+      } catch (error) {
+        result.failed.push({
+          id,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    return result;
+  }
+
+  async bulkDeleteInvoices(ids: number[]): Promise<BulkActionResult> {
+    return this.runBulk(ids, (id) => this.deleteInvoice(id));
+  }
+
+  async bulkUpdateInvoiceStatus(
+    ids: number[],
+    status: InvoiceStatusType,
+  ): Promise<BulkActionResult> {
+    return this.runBulk(ids, (id) => this.updateInvoiceStatus(id, status));
+  }
+}
+
+export interface BulkActionResult {
+  succeeded: number[];
+  failed: { id: number; reason: string }[];
 }

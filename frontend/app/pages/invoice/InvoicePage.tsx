@@ -4,14 +4,32 @@ import {
   DataTableFilters,
 } from "@/components/common/DataTableFilters";
 import PageHeader from "@/components/common/PageHeader";
+import {
+  BulkActionBar,
+  BulkActionButton,
+} from "@/components/common/BulkActionBar";
 import { Button } from "@/components/ui/button";
-import { useDeleteInvoice } from "@/features/invoice/hooks";
+import type { BulkActionResult } from "@/features/invoice/api";
+import {
+  useBulkDeleteInvoices,
+  useBulkUpdateInvoiceStatus,
+  useDeleteInvoice,
+} from "@/features/invoice/hooks";
 import type { InvoiceRecord, InvoiceStatus } from "@/features/invoice/types";
 import { useDataTableFilters } from "@/lib/hooks/useDataTableFilters";
 import { usePaginatedQuery } from "@/lib/hooks/usePaginatedQuery";
 import { QUERY_KEYS } from "@/lib/queryKeys";
-import { FileText, Plus, Trash2 } from "lucide-react";
+import {
+  Ban,
+  CheckCircle2,
+  Download,
+  FileText,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
+import { toast } from "sonner";
 
 const statusTheme: Record<InvoiceStatus, string> = {
   active: "bg-emerald-100 text-emerald-700",
@@ -27,6 +45,70 @@ const amountFormatter = new Intl.NumberFormat("fr-TN", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
+
+const csvAmount = (v: unknown) => Number(v ?? 0).toFixed(3).replace(".", ",");
+const csvCell = (v: unknown) => {
+  const text = String(v ?? "");
+  return /[";\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+/** CSV (";" + BOM so Excel FR opens it directly) of the selected invoices. */
+function exportInvoicesCsv(rows: InvoiceRecord[]) {
+  const header = [
+    "N° Facture",
+    "BL",
+    "Date",
+    "Client",
+    "Statut",
+    "Total HT",
+    "TVA",
+    "Total TTC",
+    "Timbre",
+    "Net à payer",
+  ];
+  const lines = rows.map((r) =>
+    [
+      r.invoice_number ?? "",
+      r.bl_number,
+      r.date ? new Date(r.date).toLocaleDateString("fr-TN") : "",
+      r.customer?.name ?? "",
+      r.status === "cancelled" ? "Annulée" : "Active",
+      csvAmount(r.total_ht),
+      csvAmount(r.total_tva),
+      csvAmount(r.total_ttc),
+      csvAmount(r.timbre_fiscal),
+      csvAmount(r.net_a_payer),
+    ]
+      .map(csvCell)
+      .join(";"),
+  );
+  const csv = "\uFEFF" + [header.join(";"), ...lines].join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `factures-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function reportBulkResult(result: BulkActionResult, done: string) {
+  const { succeeded, failed } = result;
+  if (failed.length === 0) {
+    toast.success(`${succeeded.length} facture(s) ${done}`);
+    return;
+  }
+  const reasons = failed.map((f) => `#${f.id} : ${f.reason}`).join(" · ");
+  if (succeeded.length === 0) {
+    toast.error(`Aucune facture ${done} (${failed.length} échec(s))`, {
+      description: reasons,
+    });
+  } else {
+    toast.warning(
+      `${succeeded.length} facture(s) ${done}, ${failed.length} en échec`,
+      { description: reasons },
+    );
+  }
+}
 
 export default function InvoicePage() {
   const {
@@ -54,6 +136,54 @@ export default function InvoicePage() {
   });
 
   const deleteInvoice = useDeleteInvoice();
+  const bulkDelete = useBulkDeleteInvoices();
+  const bulkStatus = useBulkUpdateInvoiceStatus();
+  const bulkBusy = bulkDelete.isPending || bulkStatus.isPending;
+
+  // Selection survives paging; rows are remembered so CSV export works
+  // for invoices selected on other pages.
+  const [selected, setSelected] = useState<Map<number, InvoiceRecord>>(
+    new Map(),
+  );
+  const selectedIds = new Set(selected.keys());
+
+  const handleSelectionChange = (ids: Set<number>) => {
+    setSelected((prev) => {
+      const next = new Map<number, InvoiceRecord>();
+      for (const id of ids) {
+        const row = items.find((r) => r.id === id) ?? prev.get(id);
+        if (row) next.set(id, row);
+      }
+      return next;
+    });
+  };
+  const clearSelection = () => setSelected(new Map());
+
+  const runBulkStatus = async (status: InvoiceStatus) => {
+    const ids = [...selected.keys()];
+    try {
+      const result = await bulkStatus.mutateAsync({ ids, status });
+      reportBulkResult(result, status === "active" ? "activée(s)" : "annulée(s)");
+      clearSelection();
+    } catch {
+      // error toast already shown by the mutation
+    }
+  };
+
+  const runBulkDelete = async () => {
+    const ids = [...selected.keys()];
+    const ok = window.confirm(
+      `Supprimer définitivement ${ids.length} facture(s) ? Cette action est irréversible.`,
+    );
+    if (!ok) return;
+    try {
+      const result = await bulkDelete.mutateAsync(ids);
+      reportBulkResult(result, "supprimée(s)");
+      clearSelection();
+    } catch {
+      // error toast already shown by the mutation
+    }
+  };
 
   const applyFilterChange = (key: string, value: string | undefined) => {
     handleFilterChange(key, value);
@@ -139,8 +269,46 @@ export default function InvoicePage() {
           enableDebounce
         />
 
+        <BulkActionBar
+          count={selected.size}
+          noun={["facture", "factures"]}
+          onDeselectAll={clearSelection}
+        >
+          <BulkActionButton
+            disabled={bulkBusy}
+            onClick={() => void runBulkStatus("active")}
+          >
+            <CheckCircle2 size={15} />
+            Marquer active
+          </BulkActionButton>
+          <BulkActionButton
+            disabled={bulkBusy}
+            onClick={() => void runBulkStatus("cancelled")}
+          >
+            <Ban size={15} />
+            Annuler
+          </BulkActionButton>
+          <BulkActionButton
+            disabled={bulkBusy}
+            onClick={() => exportInvoicesCsv([...selected.values()])}
+          >
+            <Download size={15} />
+            Exporter CSV
+          </BulkActionButton>
+          <BulkActionButton
+            variant="destructive"
+            disabled={bulkBusy}
+            onClick={() => void runBulkDelete()}
+          >
+            <Trash2 size={15} />
+            Supprimer
+          </BulkActionButton>
+        </BulkActionBar>
+
         <DataTable
           data={items}
+          selectedIds={selectedIds}
+          onSelectionChange={handleSelectionChange}
           columns={[
             {
               key: "invoice_seq",
